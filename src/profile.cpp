@@ -443,7 +443,7 @@ std::optional<Profile> parseShareLink(const QString &link, QString *error)
     return profile;
 }
 
-QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun, const QString &clashApiSecret, bool ipv4OnlyDns)
+QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun, const QString &clashApiSecret, bool ipv4OnlyDns, const RoutingPolicy &routing)
 {
     // Only the daemon's private /run/cachyvpn/ file may contain this full JSON.
     // Default resolver is used only to look up the proxy server's hostname;
@@ -479,7 +479,7 @@ QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun, const QStrin
     inbounds.append(useTun ? tun : httpProxy);
     // In TUN mode keep an isolated loopback-only HTTP proxy for direct
     // end-to-end testing, independent of Clash API and OS routing.
-    if (useTun) {
+    if (useTun || routing.selectedOnly) {
         inbounds.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("http")},
                                     {QStringLiteral("tag"), QStringLiteral("health-in")},
                                     {QStringLiteral("listen"), QStringLiteral("127.0.0.1")},
@@ -523,12 +523,13 @@ QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun, const QStrin
             }}
         });
     }
+    applyResourceRouting(config, routing, useTun, ipv4OnlyDns, false);
     return config;
 }
 
 // The Xray implementation is deliberately separate from sing-box; no fake
 // conversion of XHTTP to HTTPUpgrade or other incompatible transports.
-QJsonObject buildXrayConfig(const Profile &profile, bool useTun, const QString &healthToken)
+QJsonObject buildXrayConfig(const Profile &profile, bool useTun, const QString &healthToken, const RoutingPolicy &routing)
 {
     QJsonArray inbounds;
     // The local HTTP ingress allows a real HTTPS connectivity probe through Xray
@@ -565,7 +566,7 @@ QJsonObject buildXrayConfig(const Profile &profile, bool useTun, const QString &
                                     {QStringLiteral("protocol"), QStringLiteral("http")},
                                     {QStringLiteral("settings"), QJsonObject{}}});
     }
-    return QJsonObject{
+    QJsonObject config{
         {QStringLiteral("log"), QJsonObject{{QStringLiteral("loglevel"), QStringLiteral("warning")}}},
         {QStringLiteral("inbounds"), inbounds},
         {QStringLiteral("outbounds"), QJsonArray{
@@ -573,4 +574,6 @@ QJsonObject buildXrayConfig(const Profile &profile, bool useTun, const QString &
             QJsonObject{{QStringLiteral("tag"), QStringLiteral("direct")},
                         {QStringLiteral("protocol"), QStringLiteral("freedom")}}}}
     };
+    applyResourceRouting(config, routing, useTun, false, true);
+    return config;
 }

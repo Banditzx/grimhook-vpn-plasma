@@ -162,6 +162,7 @@ QVariant Manager::dispatchAuthorized(const QDBusMessage &request)
     if (method == "RemoveSubscription") return RemoveSubscription(args[0].toString());
     if (method == "ProbeNow") return ProbeNow();
     if (method == "SetTunMode") return SetTunMode(args[0].toBool());
+    if (method == "SetRoutingPolicy") return SetRoutingPolicy(args[0].toString());
     if (method == "SetIpv4OnlyDns") return SetIpv4OnlyDns(args[0].toBool());
     return false;
 }
@@ -269,13 +270,20 @@ void Manager::loadSettings()
         m_settingsHealthy = false;
         failed(QStringLiteral("Настройки сети повреждены или недоступны. Подключение заблокировано, исходный файл сохранён."));
     };
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 64 * 1024) { invalidSettings(); return; }
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024) { invalidSettings(); return; }
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(file.readAll(), &error);
     if (error.error != QJsonParseError::NoError || !document.isObject() ||
         !document.object().value(QStringLiteral("useTun")).isBool()) { invalidSettings(); return; }
     const auto dns = document.object().value(QStringLiteral("ipv4OnlyDns"));
     if (!dns.isUndefined() && !dns.isBool()) { invalidSettings(); return; }
+    const auto routing = document.object().value(QStringLiteral("routing"));
+    if (!routing.isUndefined()) {
+        QString reason;
+        const auto parsed = routing.isObject() ? RoutingPolicy::parse(routing.toObject(), &reason) : std::nullopt;
+        if (!parsed) { invalidSettings(); return; }
+        m_routing = *parsed;
+    }
     m_useTun = document.object().value(QStringLiteral("useTun")).toBool();
     m_ipv4OnlyDns = dns.toBool(true);
 }
@@ -309,7 +317,7 @@ bool Manager::saveSettings()
 {
     if (!m_settingsHealthy) return false;
     return writeJson(m_options.settingsPath, QJsonObject{{QStringLiteral("useTun"), m_useTun},
-        {QStringLiteral("ipv4OnlyDns"), m_ipv4OnlyDns}});
+        {QStringLiteral("ipv4OnlyDns"), m_ipv4OnlyDns}, {QStringLiteral("routing"), m_routing.json()}});
 }
 
 QString Manager::ProfilesJson()
@@ -353,6 +361,8 @@ QString Manager::StatusJson()
                              {QStringLiteral("error"), m_error},
                              {QStringLiteral("useTun"), m_useTun},
                              {QStringLiteral("ipv4OnlyDns"), m_ipv4OnlyDns},
+                             {QStringLiteral("routingMode"), m_routing.selectedOnly ? "selected" : "all"},
+                             {QStringLiteral("routingRules"), m_routing.json().value("rules")},
                              {QStringLiteral("tunPresent"), m_core.state() == QProcess::Running &&
                               m_useTun && QFile::exists(m_activeEngine == QLatin1String("xray")
                                 ? QStringLiteral("/sys/class/net/cachyvpnx0")
@@ -681,8 +691,8 @@ bool Manager::Activate(const QString &id)
     // local HTTP proxy and a real HTTPS request through the selected node.
     const QString candidateSecret = newApiSecret();
     const QJsonObject candidateConfig = xray
-        ? buildXrayConfig(*selected, m_useTun, candidateSecret)
-        : buildSingBoxConfig(*selected, m_useTun, candidateSecret, m_ipv4OnlyDns);
+        ? buildXrayConfig(*selected, m_useTun, candidateSecret, m_routing)
+        : buildSingBoxConfig(*selected, m_useTun, candidateSecret, m_ipv4OnlyDns, m_routing);
     if (!writeJson(m_options.nextConfig, candidateConfig)) {
         sendErrorReply(QDBusError::Failed, QStringLiteral("Не удалось записать временную конфигурацию VPN."));
         return false;
@@ -700,7 +710,7 @@ bool Manager::Activate(const QString &id)
             QStringLiteral("cachyvpn"), candidateSecret));
     } else {
         // This is a local HTTP inbound and NOT the authenticated Clash API.
-        const quint16 port = m_useTun ? 19083 : 2080;
+        const quint16 port = m_useTun || m_routing.selectedOnly ? 19083 : 2080;
         m_xrayProbeNetwork.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy,
             QStringLiteral("127.0.0.1"), port));
     }
@@ -812,6 +822,41 @@ bool Manager::SetIpv4OnlyDns(bool enabled)
     if (!saveSettings()) {
         m_ipv4OnlyDns = previous;
         sendErrorReply(QDBusError::Failed, QStringLiteral("Не удалось сохранить режим DNS."));
+        return false;
+    }
+    emit Changed();
+    return true;
+}
+
+bool Manager::SetRoutingPolicy(const QString &json)
+{
+    if (!authorize("org.cachyvpn.manage")) return false;
+    if (!m_activeId.isEmpty() || m_core.state() != QProcess::NotRunning ||
+        m_validator.state() != QProcess::NotRunning || m_stopping) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Отключи VPN перед изменением правил."));
+        return false;
+    }
+    if (json.size() > 192 * 1024) {
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Список ресурсов слишком большой."));
+        return false;
+    }
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(json.toUtf8(), &parseError);
+    QString error;
+    const auto policy = parseError.error == QJsonParseError::NoError && document.isObject()
+        ? RoutingPolicy::parse(document.object(), &error) : std::nullopt;
+    if (!policy) {
+        sendErrorReply(QDBusError::InvalidArgs, error.isEmpty() ? QStringLiteral("Некорректный список ресурсов.") : error);
+        return false;
+    }
+    const auto previous = m_routing;
+    const bool previousTun = m_useTun;
+    m_routing = *policy;
+    m_useTun = true;
+    if (!saveSettings()) {
+        m_routing = previous;
+        m_useTun = previousTun;
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Не удалось сохранить правила. Исходные настройки сохранены."));
         return false;
     }
     emit Changed();

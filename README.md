@@ -1,5 +1,7 @@
 # CachyVPN — Grimhook VPN for KDE Plasma
 
+**Source:** https://github.com/Banditzx/grimhook-vpn-plasma
+
 A VPN client that puts server selection and connection controls in your KDE panel.
 Designed for **CachyOS / Arch Linux and KDE Plasma 6**.
 
@@ -17,6 +19,47 @@ Designed for **CachyOS / Arch Linux and KDE Plasma 6**.
 
 A successful proxy check does not prove that every application uses the VPN.
 
+## Selective routing
+
+Open the widget settings → **Сеть**. Choose **Весь трафик через VPN** for full
+routing, or **Только ресурсы из списка** for a VPN allowlist. Add domains,
+IPv4/IPv6 addresses or CIDR networks, optionally add a comment, and click
+**Сохранить правила**. You can edit, disable or delete individual rows.
+
+A domain includes its subdomains. Enter `example.com`, not a URL or page path.
+Only enabled entries use the VPN in list mode. Other destinations go directly;
+an empty list means all normal destinations go directly. DNS queries for selected
+domains are handled by the VPN engine; its own connectivity check always uses VPN.
+Both routing modes use TUN. Manual HTTP proxy mode is a separate advanced option.
+
+Stop the connection before changing rules. Saving does not connect automatically.
+Your list survives restarts and switching back to full mode. Old settings keep
+their previous mode on upgrade; no VPN credentials or preset resource lists are shipped.
+
+For domain rules, use system DNS: a browser's own DoH can bypass the domain mapping.
+After changing modes, restart applications that cached DNS answers. Add external
+CDN/login/API domains separately if a website needs them. This is destination
+routing, not a way to include individual applications. Direct DNS currently uses
+Cloudflare DoH; it needs to be reachable without the VPN.
+
+No kill switch is provided. If the entire VPN engine stops, selected resources
+may also fall back to the system's normal route. The no-direct-fallback regression
+check covers a failed remote VPN transport while the local engine remains running.
+Full TUN behaviour on a user's real network still needs validation.
+
+## Выборочная маршрутизация
+
+В настройках **Сеть** выбери **Только ресурсы из списка**, добавь нужные домены,
+IP или подсети и нажми **Сохранить правила**. Только включённые записи пойдут
+через VPN, всё остальное — напрямую. Домен включает поддомены. Пустой список
+означает прямое подключение ко всем обычным ресурсам. Для возврата к полному VPN
+выбери **Весь трафик через VPN** и сохрани. Список при этом останется.
+
+Правила редактируются после отключения VPN. Режимы используют системный TUN;
+ручной прокси находится отдельно в подробностях подключения. Защищённый DNS
+браузера может обходить доменные правила; используй системный DNS. При смене
+режима перезапусти браузер, если остались старые DNS-ответы. Kill Switch отсутствует.
+
 ## Grimhook VPN service
 
 **Grimhook VPN** is the developer's subscription-based VPN service.
@@ -30,12 +73,12 @@ You may use, modify and redistribute the client under the [MIT license](LICENSE)
 
 ## Release status
 
-Version **0.3.9** is a **release candidate**. Package revision: **2**.
+Version **0.4.0** is a **release candidate**. Package revision: **1**.
 Read the limitations below before relying on system-wide VPN routing.
 
 ## Install the binary package
 
-    sudo pacman -U ./cachyvpn-0.3.9-2-x86_64.pkg.tar.zst
+    sudo pacman -U ./cachyvpn-0.4.0-1-x86_64.pkg.tar.zst
     sudo systemctl enable --now cachyvpn.service
 
 Add CachyVPN from the Plasma widget chooser. Open its settings, import a compatible

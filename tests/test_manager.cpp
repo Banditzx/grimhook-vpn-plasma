@@ -101,6 +101,9 @@ while True: time.sleep(0.05)
     write(dir + "/deny", "1");
     check(call("SetTunMode", {false}).type() == QDBusMessage::ErrorMessage, "authorization denial is a D-Bus error");
     check(status().value("useTun").toBool(), "denied mutation leaves settings intact");
+    check(call("SetRoutingPolicy", {"{\"mode\":\"selected\",\"rules\":[]}"}).type() == QDBusMessage::ErrorMessage,
+          "unauthorized routing mutation is rejected");
+    check(status().value("routingMode") == "all", "denied routing mutation keeps full mode");
     QFile::remove(dir + "/deny");
     auto mutation = QDBusMessage::createMethodCall("org.cachyvpn.Manager1", "/org/cachyvpn/Manager1", "org.cachyvpn.Manager1", "SetTunMode");
     mutation.setArguments({false});
@@ -143,6 +146,19 @@ while True: time.sleep(0.05)
     check(dnsConfig.value("strategy") == "ipv4_only", "manager applies persisted DNS policy to generated core config");
     call("Deactivate"); check(waitState("stopped"), "compatibility connection stops");
     call("SetIpv4OnlyDns", {false});
+    const QString splitPolicy = QString::fromUtf8(QJsonDocument(QJsonObject{{"mode", "selected"}, {"rules", QJsonArray{
+        QJsonObject{{"address", "Example.COM"}, {"comment", "Synthetic"}, {"enabled", true}}}}}).toJson());
+    check(status().value("routingMode") == "all", "legacy settings retain full routing");
+    check(call("SetRoutingPolicy", {splitPolicy}).type() != QDBusMessage::ErrorMessage, "split policy saves while disconnected");
+    check(status().value("useTun").toBool() && status().value("routingMode") == "selected", "routing selection enables TUN without starting VPN");
+    check(!status().value("running").toBool(), "saving policy does not connect");
+    check(call("SetRoutingPolicy", {"{bad-json"}).type() == QDBusMessage::ErrorMessage, "invalid policy rejected");
+    check(status().value("routingMode") == "selected", "invalid policy leaves previous settings intact");
+    call("Activate", {id}); check(waitState("running"), "selected mode launches through normal validator");
+    QFile splitConfig(dir + "/current.json"); check(splitConfig.open(QIODevice::ReadOnly), "split config is readable");
+    check(QJsonDocument::fromJson(splitConfig.readAll()).object().value("route").toObject().value("final") == "direct", "manager passes split policy to factory"); splitConfig.close();
+    check(call("SetRoutingPolicy", {"{\"mode\":\"all\",\"rules\":[]}"}).type() == QDBusMessage::ErrorMessage, "running policy cannot change");
+    call("Deactivate"); check(waitState("stopped"), "selected connection stops");
     write(dir + "/reject", "1"); call("Activate", {id});
     check(waitState("error"), "invalid core config reaches error");
     check(!status().value("running").toBool(), "validation failure never starts core");
@@ -180,6 +196,8 @@ while True: time.sleep(0.05)
     QThread::msleep(150);
     check(status().value("useTun").toBool(), "TUN setting survives daemon restart");
     check(!status().value("ipv4OnlyDns").toBool(), "DNS policy survives daemon restart");
+    check(status().value("routingMode") == "selected" &&
+          status().value("routingRules").toArray().first().toObject().value("address") == "example.com", "normalized resource rules survive restart");
     check(QJsonDocument::fromJson(call("ProfilesJson").arguments().value(0).toString().toUtf8()).array().size() == 1,
           "profiles survive daemon restart");
     server.kill(); server.waitForFinished(2000);
@@ -199,6 +217,18 @@ while True: time.sleep(0.05)
     check(waitState("error"), "corrupt settings do not silently default to TUN");
     const auto newId = call("ImportUrl", {uri}).arguments().value(0).toString();
     check(call("Activate", {newId}).type() == QDBusMessage::ErrorMessage, "invalid network settings prevent connection");
+    check(call("SetRoutingPolicy", {splitPolicy}).type() == QDBusMessage::ErrorMessage,
+          "unhealthy storage prevents routing save");
+    check(status().value("routingMode") == "all", "failed routing save rolls memory back");
+    QFile invalidSettingsFile(dir + "/settings.json");
+    check(invalidSettingsFile.open(QIODevice::ReadOnly), "invalid settings remain readable");
+    check(invalidSettingsFile.readAll() == "{}", "failed routing save preserves original settings bytes");
+    invalidSettingsFile.close();
+    server.kill(); server.waitForFinished(2000);
+    write(dir + "/settings.json", "{\"useTun\":true,\"routing\":{\"mode\":\"bad\",\"rules\":[]}}");
+    server.start(app.applicationFilePath(), {"--serve", dir}); server.waitForStarted(2000);
+    QThread::msleep(150);
+    check(waitState("error"), "corrupt routing policy never silently falls back to full/direct mode");
     server.kill(); server.waitForFinished(2000);
     return errors ? 1 : 0;
 }

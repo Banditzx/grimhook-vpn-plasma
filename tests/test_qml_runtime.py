@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--plugin", required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--editor-only", action="store_true")
     args = parser.parse_args()
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         return 2
@@ -36,7 +37,9 @@ def main():
                 outbound=dict(type=protocol, tag="proxy", server="vpn.example.org", server_port=443),
                 warnings=["QUIC использует штатный TLS sing-box; параметр fp/uTLS не применяется."] if protocol == "hysteria2" else []))
         (base / "profiles.json").write_text(json.dumps(profiles))
-        (base / "settings.json").write_text('{"useTun":false}')
+        (base / "settings.json").write_text(json.dumps({"useTun": True, "routing": {"mode": "selected", "rules": [
+            {"address": "selected.example.test", "comment": "Выбранный ресурс", "enabled": True},
+            {"address": "192.0.2.0/24", "comment": "Подсеть", "enabled": False}]}}))
         (base / "fake-auth").write_text("#!/bin/sh\nexit 0\n")
         (base / "fake-auth").chmod(0o700)
         (base / "fake-core").write_text("#!/usr/bin/python3\nimport sys,time\nif 'check' in sys.argv: sys.exit(0)\ntime.sleep(30)\n")
@@ -54,6 +57,8 @@ def main():
             return subprocess.run(["qdbus6", "--system", "org.cachyvpn.Manager1", "/org/cachyvpn/Manager1",
                 "org.cachyvpn.Manager1." + method, *arguments], env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=3)
+        if args.editor_only:
+            env["CACHYVPN_UI_EDITOR_CHECK"] = "1"
         failures = 0
         try:
             for _ in range(25):
@@ -67,7 +72,13 @@ def main():
                 config.mkdir()
                 shutil.copyfile(f"/usr/share/color-schemes/Breeze{theme}.colors", config / "kdeglobals")
                 env["XDG_CONFIG_HOME"] = str(config)
-                for page in ("main", "active", "configServers.qml", "configSubscriptions.qml", "configAppearance.qml", "configNetwork.qml"):
+                if args.editor_only:
+                    policy = {"mode": "selected", "rules": [
+                        {"address": "selected.example.test", "comment": "Fixture", "enabled": True},
+                        {"address": "192.0.2.0/24", "comment": "Fixture", "enabled": False}]}
+                    if dbus("SetRoutingPolicy", json.dumps(policy)).returncode:
+                        print("FAIL: routing editor fixture setup"); return 1
+                for page in (("configNetwork.qml",) if args.editor_only else ("main", "active", "configServers.qml", "configSubscriptions.qml", "configAppearance.qml", "configNetwork.qml")):
                     if page == "active":
                         if dbus("Activate", "synthetic-0").returncode:
                             failures += 1; continue

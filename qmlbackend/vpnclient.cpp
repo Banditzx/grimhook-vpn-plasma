@@ -168,6 +168,8 @@ void VpnClient::refresh()
         m_activeId = data.value(QStringLiteral("activeId")).toString();
         m_engine = data.value(QStringLiteral("engine")).toString();
         m_useTun = data.value(QStringLiteral("useTun")).toBool(true);
+        m_routingMode = data.value(QStringLiteral("routingMode")).toString(QStringLiteral("all"));
+        m_routingRules = data.value(QStringLiteral("routingRules")).toArray().toVariantList();
         m_ipv4OnlyDns = data.value(QStringLiteral("ipv4OnlyDns")).toBool(true);
         m_tunPresent = data.value(QStringLiteral("tunPresent")).toBool(false);
         const QString serviceError = data.value(QStringLiteral("error")).toString();
@@ -234,7 +236,7 @@ void VpnClient::execute(const QString &method, const QVariantList &args)
     auto *watcher = new QDBusPendingCallWatcher(
         QDBusConnection::systemBus().asyncCall(message, 95000), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, method, actionSerial](QDBusPendingCallWatcher *watcher) {
+            [this, method, actionSerial, args](QDBusPendingCallWatcher *watcher) {
         const QDBusMessage reply = watcher->reply();
         watcher->deleteLater();
         if (actionSerial != m_actionSerial) return;
@@ -284,6 +286,17 @@ void VpnClient::execute(const QString &method, const QVariantList &args)
                     m_importSummary = QStringLiteral("Подписка импортирована.");
                 }
                 emit subscriptionImported();
+            }
+            if (method == QLatin1String("SetRoutingPolicy")) {
+                // Match the daemon's canonical form before notifying the editor.
+                QString error;
+                const auto policy = RoutingPolicy::parse(QJsonDocument::fromJson(args[0].toString().toUtf8()).object(), &error);
+                if (policy) {
+                    m_routingMode = policy->selectedOnly ? QStringLiteral("selected") : QStringLiteral("all");
+                    m_routingRules = policy->json().value("rules").toArray().toVariantList();
+                    m_useTun = true;
+                }
+                emit routingPolicySaved();
             }
             emit changed();
             refresh();
@@ -404,6 +417,12 @@ void VpnClient::openProxySettings()
     // Native KDE session UI. The daemon never edits a user's proxy settings.
     if (!QProcess::startDetached(QStringLiteral("/usr/bin/kcmshell6"), {QStringLiteral("kcm_proxy")}))
         failAction(QStringLiteral("Не удалось открыть штатные настройки прокси KDE."));
+}
+
+void VpnClient::setRoutingPolicy(const QString &mode, const QVariantList &rules)
+{
+    execute(QStringLiteral("SetRoutingPolicy"), {QString::fromUtf8(QJsonDocument(QJsonObject{
+        {QStringLiteral("mode"), mode}, {QStringLiteral("rules"), QJsonArray::fromVariantList(rules)}}).toJson(QJsonDocument::Compact))});
 }
 
 void VpnClient::setIpv4OnlyDns(bool enabled)

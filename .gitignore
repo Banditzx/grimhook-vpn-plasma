@@ -1,0 +1,13 @@
+/build*/
+/stage/
+/dist/
+/release/
+*.pkg.tar.*
+*.tar.gz
+*.zip
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.user

@@ -1,0 +1,35 @@
+name: Arch Linux build and offline tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install system dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja pkgconf \
+            qt6-base qt6-declarative polkit sing-box kirigami python dbus openssl curl
+      - uses: actions/checkout@v4
+      - name: Build C++ components
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build build --parallel 2
+      - name: Unit and config tests
+        run: |
+          ctest --test-dir build --output-on-failure
+          python3 tests/check_project.py
+          ./scripts/check-singbox-config.sh
+          if command -v xray >/dev/null 2>&1; then
+            ./scripts/check-xray-config.sh
+          else
+            echo 'SKIP: optional Xray is not installed'
+          fi

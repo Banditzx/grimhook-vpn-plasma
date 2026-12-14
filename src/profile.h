@@ -1,5 +1,6 @@
 #pragma once
 
+#include "routing.h"
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -25,5 +26,5 @@ struct Profile {
 // Parses a single, percent-encoded VLESS/Trojan/TUIC/Hysteria2 share link.
 // Never returns or logs the original credential-bearing URL.
 std::optional<Profile> parseShareLink(const QString &link, QString *error);
-QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun = true, const QString &clashApiSecret = {}, bool ipv4OnlyDns = false);
-QJsonObject buildXrayConfig(const Profile &profile, bool useTun = true, const QString &healthToken = {});
+QJsonObject buildSingBoxConfig(const Profile &profile, bool useTun = true, const QString &clashApiSecret = {}, bool ipv4OnlyDns = false, const RoutingPolicy &routing = {});
+QJsonObject buildXrayConfig(const Profile &profile, bool useTun = true, const QString &healthToken = {}, const RoutingPolicy &routing = {});

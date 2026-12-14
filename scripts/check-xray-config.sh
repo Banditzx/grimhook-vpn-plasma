@@ -17,14 +17,17 @@ for mode in xray-tun xray-proxy xray-reality; do
     temp="$(mktemp --suffix=.json)"
     chmod 600 "$temp"
     trap 'rm -f -- "$temp"' EXIT
-    "$TEST" "--emit-config=$mode" > "$temp"
-    if ! "$XRAY_BIN" run -test -config "$temp" >/dev/null 2>&1; then
-        echo "FAIL: installed Xray rejects the generated synthetic $mode config." >&2
-        echo "Check Xray version, XHTTP and TUN support. No VPN was started." >&2
-        exit 1
-    fi
+    for routing in all selected; do
+        args=("--emit-config=$mode")
+        [[ "$routing" == selected ]] && args+=(--routing-selected)
+        "$TEST" "${args[@]}" > "$temp"
+        if ! "$XRAY_BIN" run -test -config "$temp" >/dev/null 2>&1; then
+            echo "FAIL: Xray rejects $mode / $routing." >&2
+            exit 1
+        fi
+    done
     rm -f -- "$temp"
     trap - EXIT
 done
 
-echo "PASS: Xray accepts synthetic XHTTP TLS and REALITY/PQV configurations. No VPN was started."
+echo "PASS: Xray accepts synthetic XHTTP TLS and REALITY/PQV with full/selected routing. No VPN was started."

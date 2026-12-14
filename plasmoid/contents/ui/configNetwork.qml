@@ -17,19 +17,10 @@ Item {
             width: scroll.availableWidth
             spacing: Kirigami.Units.largeSpacing
             Kirigami.Heading { text: "Сеть"; level: 2 }
-            QQC2.Switch {
-                text: "Использовать VPN для всех приложений"
-                checked: vpn.useTun
-                enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning
-                onToggled: vpn.setTunMode(checked)
-            }
-            QQC2.Label {
+            RoutingEditor {
+                objectName: "routingEditor"
                 Layout.fillWidth: true
-                visible: !vpn.useTun
-                text: "В режиме прокси укажи адрес 127.0.0.1 и порт 2080 в настройках нужных приложений."
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                opacity: 0.75
+                controller: vpn
             }
             QQC2.CheckBox {
                 objectName: "ipv4OnlyDnsSwitch"
@@ -47,7 +38,7 @@ Item {
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                text: "Параметры сохраняются сразу. Для изменения сначала отключи VPN."
+                text: "Правила ресурсов сохраняются отдельной кнопкой, остальные параметры — сразу. Для изменения сначала отключи VPN."
                 wrapMode: Text.Wrap
                 opacity: 0.65
             }
@@ -64,6 +55,19 @@ Item {
                 ColumnLayout {
                     width: parent.width
                     spacing: Kirigami.Units.smallSpacing * 2
+                    QQC2.ComboBox {
+                        Layout.fillWidth: true
+                        model: ["Системное подключение (TUN)", "Только ручной HTTP-прокси"]
+                        currentIndex: vpn.useTun ? 0 : 1
+                        enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning
+                        onActivated: vpn.setTunMode(currentIndex === 0)
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: !vpn.useTun
+                        text: "HTTP-прокси: 127.0.0.1:2080. Работает только для настроенных на него приложений."
+                        wrapMode: Text.Wrap
+                    }
                     QQC2.Label {
                         Layout.fillWidth: true
                         text: vpn.useTun ? (vpn.tunPresent ? "Сетевой интерфейс создан." : "Сетевой интерфейс не создан.") : "Выбран режим локального прокси."

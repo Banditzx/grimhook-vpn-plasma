@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 widget = json.loads((root / 'plasmoid/metadata.json').read_text())
 assert widget['X-Plasma-API-Minimum-Version'] == '6.0'
-assert widget['KPlugin']['Version'] == '0.3.9'
+assert widget['KPlugin']['Version'] == '0.4.0'
 assert widget['KPlugin']['Id'] == 'org.cachyvpn.widget'
 assert widget['KPackageStructure'] == 'Plasma/Applet'
 policy = ET.parse(root / 'packaging/org.cachyvpn.policy').getroot()
@@ -40,7 +40,7 @@ assert 'Сервер доступен' in qml, 'do not mistake outbound probe fo
 assert 'vpn.tunPresent' in qml, 'show native TUN interface status'
 assert 'vpn.testSystemNetwork()' in (root / 'plasmoid/contents/ui/configNetwork.qml').read_text(), 'network diagnostics belong in settings'
 assert '#' not in qml, 'no hardcoded hex colours for primary Plasma UI'
-assert 'vpn.setTunMode(' in qml, 'system-wide connection switch wired'
+assert 'vpn.setTunMode(' in (root / 'plasmoid/contents/ui/configNetwork.qml').read_text(), 'manual proxy mode stays in network settings'
 assert 'enabled: vpn.available && !vpn.busy && !vpn.running' in qml
 assert 'Plasmoid.configuration.showServerList' in qml
 assert 'Plasmoid.configuration.showLatency' in qml

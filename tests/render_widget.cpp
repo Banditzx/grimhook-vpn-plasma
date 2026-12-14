@@ -1,3 +1,8 @@
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QPalette>
 #include <QImage>
 #include <QApplication>
@@ -51,15 +56,44 @@ int main(int argc, char **argv)
     if (!applet->hasConfigurationInterface() || !applet->internalAction("configure")) {
         std::puts("FAIL: native configure action is unavailable"); return 1;
     }
+    QQuickItem *configurationPage = nullptr;
     if (argc == 4) {
         QQmlComponent pageComponent(qmlEngine(item), QUrl::fromLocalFile(path + "/contents/ui/" + app.arguments()[3]));
         auto *page = qobject_cast<QQuickItem *>(pageComponent.create());
         if (!page || pageComponent.isError()) { std::puts("FAIL: configuration page cannot load"); return 1; }
+        configurationPage = page;
         item->setVisible(false);
         page->setParentItem(window.contentItem());
         page->setWidth(440); page->setHeight(720);
     }
     window.show();
+    if (configurationPage && qEnvironmentVariable("CACHYVPN_UI_EDITOR_CHECK") == "1") {
+        QTimer::singleShot(400, &app, [&] {
+            auto *editor = configurationPage->findChild<QObject *>("routingEditor");
+            auto *mode = configurationPage->findChild<QObject *>("routingMode");
+            auto *save = configurationPage->findChild<QObject *>("routingSaveButton");
+            if (!editor || !mode || !save) { ++qmlErrors; return; }
+            mode->setProperty("currentIndex", 0);
+            bool ok = QMetaObject::invokeMethod(mode, "activated", Q_ARG(int, 0));
+            // Exercise the same editor operation used by the address field.
+            ok &= QMetaObject::invokeMethod(editor, "updateRow", Q_ARG(QVariant, 0),
+                Q_ARG(QVariant, QStringLiteral("address")), Q_ARG(QVariant, QStringLiteral("Saved.Example.Test")));
+            ok &= QMetaObject::invokeMethod(editor, "updateRow", Q_ARG(QVariant, 1),
+                Q_ARG(QVariant, QStringLiteral("enabled")), Q_ARG(QVariant, true));
+            ok &= QMetaObject::invokeMethod(save, "clicked");
+            if (!ok) ++qmlErrors;
+        });
+        QTimer::singleShot(1300, &app, [&] {
+            auto request = QDBusMessage::createMethodCall("org.cachyvpn.Manager1", "/org/cachyvpn/Manager1",
+                "org.cachyvpn.Manager1", "StatusJson");
+            const auto reply = QDBusConnection::systemBus().call(request, QDBus::Block, 1000);
+            const auto data = QJsonDocument::fromJson(reply.arguments().value(0).toString().toUtf8()).object();
+            const auto rules = data.value("routingRules").toArray();
+            const bool ok = data.value("routingMode") == "all" && rules.size() == 2 &&
+                rules[0].toObject().value("address") == "saved.example.test" && rules[1].toObject().value("enabled").toBool();
+            if (!ok) { ++qmlErrors; std::puts("FAIL: routing editor did not save through D-Bus"); }
+        });
+    }
     QTimer::singleShot(1800, &app, [&] {
         auto *full = item->fullRepresentationItem();
         if (!full) { std::puts("FAIL: full representation unavailable"); app.exit(1); return; }

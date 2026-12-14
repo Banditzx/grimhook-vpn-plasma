@@ -1,17 +1,17 @@
 # Maintainer: Banditzx — https://github.com/Banditzx
 pkgname=cachyvpn
-pkgver=0.3.9
-pkgrel=2
+pkgver=0.4.0
+pkgrel=1
 pkgdesc='KDE Plasma 6 VPN client with SUB subscriptions; Grimhook VPN'
 arch=('x86_64')
-url='https://github.com/Banditzx'
+url='https://github.com/Banditzx/grimhook-vpn-plasma'
 license=('MIT')
 depends=('gcc-libs' 'glibc' 'qt6-base>=6.12' 'qt6-declarative>=6.12' 'kirigami' 'plasma-workspace>=6.0' 'dbus' 'polkit' 'systemd' 'ca-certificates' 'sing-box>=1.14.9')
 makedepends=('cmake' 'ninja')
 optdepends=('xray: VLESS XHTTP / Reality support')
 options=('!debug')
 source=("cachyvpn-$pkgver-source.tar.gz")
-sha256sums=('35d66e05576e7e3486086078418d92bcdd45a49d9b3fd93eda8304fdec32e14f')
+sha256sums=('14f1a762aef68ba794263d7f4010897642a1a7addcf7d9d190a2041198aaebd6')
 
 build() {
   cmake -S "$srcdir/cachyvpn-$pkgver" -B "$srcdir/build" -G Ninja \

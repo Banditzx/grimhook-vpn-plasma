@@ -60,13 +60,63 @@ int main(int argc, char **argv)
         if (!example) return 2;
         const bool xray = argument.startsWith(QStringLiteral("--emit-config=xray"));
         const bool tun = argument != QStringLiteral("--emit-config=xray-proxy") && !app.arguments().contains(QStringLiteral("--proxy"));
+        RoutingPolicy routing;
+        if (app.arguments().contains(QStringLiteral("--routing-selected"))) {
+            routing.selectedOnly = true;
+            routing.rules = {{"selected.example.test", "Synthetic domain", true},
+                {"disabled.example.test", "Disabled", false}, {"127.0.0.2", "Synthetic IPv4", true},
+                {"::1", "Synthetic IPv6", true}};
+        }
         const QByteArray output = QJsonDocument(
-            xray ? buildXrayConfig(*example, tun, QStringLiteral("TEST_API_TOKEN_DO_NOT_USE"))
-                 : buildSingBoxConfig(*example, tun, QStringLiteral("TEST_API_TOKEN_DO_NOT_USE"), app.arguments().contains(QStringLiteral("--ipv4-only"))))
+            xray ? buildXrayConfig(*example, tun, QStringLiteral("TEST_API_TOKEN_DO_NOT_USE"), routing)
+                 : buildSingBoxConfig(*example, tun, QStringLiteral("TEST_API_TOKEN_DO_NOT_USE"), app.arguments().contains(QStringLiteral("--ipv4-only")), routing))
             .toJson(QJsonDocument::Indented);
         return std::fwrite(output.constData(), 1, size_t(output.size()), stdout)
                    == size_t(output.size()) ? 0 : 3;
     }
+
+    auto routingJson = [](const QString &address, bool enabled = true) {
+        return QJsonObject{{"mode", "selected"}, {"rules", QJsonArray{QJsonObject{
+            {"address", address}, {"comment", "Synthetic"}, {"enabled", enabled}}}}};
+    };
+    for (const QString &address : {QStringLiteral("Example.COM."), QStringLiteral("*.example.com"),
+            QStringLiteral("пример.бел"), QStringLiteral("192.0.2.9/24"), QStringLiteral("2001:db8::5/64"),
+            QStringLiteral("0.0.0.0"), QStringLiteral("::1")})
+        check(RoutingPolicy::parse(routingJson(address), &error).has_value(), "valid resource address accepted");
+    for (const QString &address : {QStringLiteral("https://example.com/path"), QStringLiteral("example.com:443"),
+            QStringLiteral("256.1.1.1"), QStringLiteral("x.*.com"), QStringLiteral("192.0.2.1/99"),
+            QStringLiteral("::1%lo"), QStringLiteral("example..com"), QStringLiteral("-bad.example"),
+            QStringLiteral("я.").repeated(80) + QStringLiteral("бел")})
+        check(!RoutingPolicy::parse(routingJson(address), &error), "malformed or URL resource rejected");
+    auto duplicate = routingJson("EXAMPLE.com");
+    auto duplicateRows = duplicate.value("rules").toArray();
+    duplicateRows.append(routingJson("example.com.").value("rules").toArray().first()); duplicate.insert("rules", duplicateRows);
+    check(!RoutingPolicy::parse(duplicate, &error), "canonical duplicate domains rejected");
+    auto oversized = routingJson("example.com");
+    QJsonArray tooMany;
+    for (int i = 0; i < 257; ++i) tooMany.append(routingJson(QStringLiteral("n%1.example").arg(i)).value("rules").toArray().first());
+    oversized.insert("rules", tooMany);
+    check(!RoutingPolicy::parse(oversized, &error), "oversized rule table rejected");
+    const auto parsedPolicy = RoutingPolicy::parse(routingJson("*.EXAMPLE.com"), &error);
+    check(RoutingPolicy::parse(routingJson("192.0.2.7"), &error)->networks() == QStringList{"192.0.2.7/32"}, "literal IPv4 maps to host route");
+    check(RoutingPolicy::parse(routingJson("::1"), &error)->networks() == QStringList{"::1/128"}, "literal IPv6 maps to host route");
+    check(parsedPolicy && parsedPolicy->domains() == QStringList{"example.com"}, "domain canonicalization");
+    check(RoutingPolicy::parse(routingJson("192.0.2.9/24"), &error)->networks() == QStringList{"192.0.2.0/24"}, "CIDR canonicalization");
+    check(RoutingPolicy::parse(routingJson("disabled.example", false), &error)->domains().isEmpty(), "disabled rule excluded");
+    check(RoutingPolicy::parse(QJsonObject{{"mode", "selected"}, {"rules", QJsonArray{}}}, &error).has_value(), "empty selected list explicitly allowed");
+    auto wrongMode = routingJson("example.com"); wrongMode.insert("mode", "typo");
+    check(!RoutingPolicy::parse(wrongMode, &error), "unknown mode rejected");
+    Profile synthetic; synthetic.outbound = {{"type", "direct"}, {"tag", "proxy"}};
+    auto cfg = buildSingBoxConfig(synthetic, true, {}, true, *parsedPolicy);
+    check(cfg.value("route").toObject().value("final") == "direct", "unmatched split traffic defaults direct");
+    check(cfg.value("dns").toObject().value("final") == "direct-dns", "unmatched DNS defaults direct");
+    check(!cfg.value("dns").toObject().contains("strategy"), "split IPv4 policy does not suppress IPv6 for direct sites");
+    check(cfg.value("inbounds").toArray().first().toObject().value("address").toArray().size() == 2, "split retains IPv4 and IPv6 TUN interception");
+    const auto full = buildSingBoxConfig(synthetic);
+    check(full.value("route").toObject().value("final") == "proxy", "full mode still defaults VPN");
+    const auto xsplit = buildXrayConfig(synthetic, true, {}, *parsedPolicy);
+    check(xsplit.value("routing").toObject().value("rules").toArray().last().toObject().value("outboundTag") == "direct", "Xray split has explicit direct catch-all");
+    check(xsplit.value("outbounds").toArray()[1].toObject() == synthetic.outbound, "routing leaves VLESS outbound untouched");
 
     const auto vless = parseShareLink(
         QStringLiteral("vless://11111111-2222-4333-8444-555555555555@vpn.example.org:443"

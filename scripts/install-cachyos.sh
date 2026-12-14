@@ -36,7 +36,7 @@ if ! command -v xray >/dev/null 2>&1; then
     echo "      Other protocols continue to work without Xray."
 fi
 # Back up installed program and private profiles before replacing program files.
-# No profile migration is needed for 0.3.9.
+# Existing profiles are preserved; legacy settings keep full routing by default.
 sudo "$REPO_DIR/scripts/backup-installation.sh"
 sudo cmake --install "$REPO_DIR/build"
 sudo systemctl daemon-reload

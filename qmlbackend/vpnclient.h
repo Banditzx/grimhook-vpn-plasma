@@ -28,6 +28,8 @@ class VpnClient : public QObject {
     Q_PROPERTY(QVariantList protocols READ protocols NOTIFY changed)
     Q_PROPERTY(QString importSummary READ importSummary NOTIFY changed)
     Q_PROPERTY(bool useTun READ useTun NOTIFY changed)
+    Q_PROPERTY(QString routingMode READ routingMode NOTIFY changed)
+    Q_PROPERTY(QVariantList routingRules READ routingRules NOTIFY changed)
     Q_PROPERTY(bool ipv4OnlyDns READ ipv4OnlyDns NOTIFY changed)
     Q_PROPERTY(QString systemReachability READ systemReachability NOTIFY changed)
     Q_PROPERTY(bool tunPresent READ tunPresent NOTIFY changed)
@@ -52,6 +54,8 @@ public:
     QVariantList protocols() const;
     QString importSummary() const { return m_importSummary; }
     bool useTun() const { return m_useTun; }
+    QString routingMode() const { return m_routingMode; }
+    QVariantList routingRules() const { return m_routingRules; }
     bool ipv4OnlyDns() const { return m_ipv4OnlyDns; }
     QString systemReachability() const { return m_systemReachability; }
     bool tunPresent() const { return m_tunPresent; }
@@ -72,6 +76,7 @@ public:
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void testSystemNetwork();
     Q_INVOKABLE void setTunMode(bool enabled);
+    Q_INVOKABLE void setRoutingPolicy(const QString &mode, const QVariantList &rules);
     Q_INVOKABLE void setIpv4OnlyDns(bool enabled);
     Q_INVOKABLE void openProxySettings();
 
@@ -79,6 +84,7 @@ signals:
     void changed();
     void importSucceeded();
     void subscriptionImported();
+    void routingPolicySaved();
 
 private:
     void execute(const QString &method, const QVariantList &args);
@@ -114,5 +120,7 @@ private:
     QString m_systemReachability = QStringLiteral("unknown");
     bool m_useTun = true;
     bool m_ipv4OnlyDns = true;
+    QString m_routingMode = QStringLiteral("all");
+    QVariantList m_routingRules;
     bool m_tunPresent = false;
 };

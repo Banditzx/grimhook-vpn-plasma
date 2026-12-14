@@ -52,6 +52,7 @@ public slots:
     bool ProbeNow();
     bool SetTunMode(bool enabled);
     bool SetIpv4OnlyDns(bool enabled);
+    bool SetRoutingPolicy(const QString &json);
 
 signals:
     void Changed();
@@ -98,6 +99,7 @@ private:
     int m_latencyMs = -1;
     bool m_useTun = true;
     bool m_ipv4OnlyDns = true;
+    RoutingPolicy m_routing;
     bool m_profileStorageHealthy = true;
     bool m_settingsHealthy = true;
     quint64 m_generation = 0;

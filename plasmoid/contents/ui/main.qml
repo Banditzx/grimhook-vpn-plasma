@@ -15,7 +15,7 @@ PlasmoidItem {
 
     Plasmoid.icon: "network-vpn"
     Plasmoid.hasConfigurationInterface: true
-    toolTipMainText: "CachyVPN"
+    toolTipMainText: "Grimhook VPN"
     toolTipSubText: vpn.verified ? "Сервер отвечает · " + vpn.latencyMs + " мс"
                     : vpn.running ? "Соединение не подтверждено"
                                   : "VPN отключён"
@@ -70,7 +70,7 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: popup
         implicitWidth: Kirigami.Units.gridUnit * 22
-        implicitHeight: Math.min(600, content.implicitHeight + 28 + footer.implicitHeight)
+        implicitHeight: Math.min(Kirigami.Units.gridUnit * 38, content.implicitHeight + 34 + footer.implicitHeight)
         Layout.minimumWidth: Kirigami.Units.gridUnit * 19
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
@@ -112,7 +112,22 @@ PlasmoidItem {
             contentHeight: content.implicitHeight + 28
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
-            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {
+                id: scrollBar
+                policy: QQC2.ScrollBar.AsNeeded
+                width: 6
+                padding: 1
+                minimumSize: 0.12
+                hoverEnabled: true
+                background: Item {}
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: width / 2
+                    color: Kirigami.Theme.textColor
+                    opacity: scrollBar.active || scrollBar.hovered ? 0.4 : 0.14
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                }
+            }
 
             ColumnLayout {
                 id: content
@@ -133,7 +148,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         spacing: 1
                         QQC2.Label {
-                            text: "CachyVPN"
+                            text: "Grimhook VPN"
                             font.bold: true
                             font.pointSize: Kirigami.Theme.defaultFont.pointSize
                         }
@@ -176,7 +191,7 @@ PlasmoidItem {
                         onClicked: root.openSettings()
                         QQC2.ToolTip.visible: hovered
                         QQC2.ToolTip.text: "Настройки · подписки и серверы"
-                        Accessible.name: "Настройки CachyVPN"
+                        Accessible.name: "Настройки Grimhook VPN"
                     }
                 }
 
@@ -272,18 +287,19 @@ PlasmoidItem {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    QQC2.Switch {
-                        id: tunSwitch
-                        text: "Для всех приложений"
-                        checked: vpn.useTun
-                        enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning
-                        onToggled: vpn.setTunMode(checked)
-                    }
-                    Item { Layout.fillWidth: true }
                     QQC2.Label {
-                        text: vpn.useTun ? "Системное подключение" : "Через прокси"
+                        Layout.fillWidth: true
+                        text: !vpn.useTun ? "Локальный прокси" : vpn.routingMode === "selected" ?
+                              "VPN только для выбранных ресурсов" : "Весь трафик через VPN"
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        opacity: 0.65
+                        wrapMode: Text.Wrap
+                        opacity: 0.75
+                    }
+                    QQC2.ToolButton {
+                        text: "Изменить"
+                        onClicked: root.openSettings()
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.text: "Выбери раздел «Сеть» в настройках"
                     }
                 }
 
