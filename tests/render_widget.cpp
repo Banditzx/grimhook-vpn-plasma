@@ -26,7 +26,7 @@ public:
 static int qmlErrors = 0;
 static void auditMessage(QtMsgType, const QMessageLogContext &, const QString &message)
 {
-    if (message.contains("/plasmoid/") && (message.contains("Unable to assign") ||
+    if (message.contains("/contents/ui/") && (message.contains("Unable to assign") ||
         message.contains("ReferenceError") || message.contains("TypeError") ||
         message.contains("Cannot assign") || message.contains("is not a type"))) {
         ++qmlErrors;

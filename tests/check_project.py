@@ -6,8 +6,8 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 widget = json.loads((root / 'plasmoid/metadata.json').read_text())
-assert widget['X-Plasma-API-Minimum-Version'] == '6.0'
-assert widget['KPlugin']['Version'] == '0.4.0'
+assert widget['X-Plasma-API-Minimum-Version'] == '6.2'
+assert widget['KPlugin']['Version'] == '0.5.0'
 assert widget['KPlugin']['Id'] == 'org.cachyvpn.widget'
 assert widget['KPackageStructure'] == 'Plasma/Applet'
 policy = ET.parse(root / 'packaging/org.cachyvpn.policy').getroot()
@@ -17,7 +17,7 @@ assert ET.parse(root / 'packaging/org.cachyvpn.Manager1.conf').getroot().tag == 
 icon = root / 'plasmoid/contents/icons/cachyvpn.svg'
 assert ET.parse(icon).getroot().tag.endswith('svg')
 qml = (root / 'plasmoid/contents/ui/main.qml').read_text()
-assert 'import org.cachyvpn.controller 1.0' in qml
+assert 'import org.cachyvpn.controller' not in qml
 assert 'PlasmoidItem {' in qml, 'Plasma 6 root must be a PlasmoidItem'
 assert 'Plasmoid.preferredRepresentation' not in qml.split('//', 1)[0], 'do not set Plasma 6 representation on Plasmoid attached object'
 assert not any(line.lstrip().startswith('Plasmoid.preferredRepresentation:') for line in qml.splitlines()), 'Plasma 5 attached preferredRepresentation crashes Plasma 6'
@@ -60,10 +60,10 @@ assert 'vpn.importLink(' in servers_ui and 'vpn.removeProfile(' in servers_ui
 assert 'vpn.manualProfiles' in servers_ui
 appearance = (root / 'plasmoid/contents/ui/configAppearance.qml').read_text()
 assert 'cfg_showServerList' in appearance and 'cfg_showLatency' in appearance
-backend = (root / 'qmlbackend/vpnclient.cpp').read_text()
+backend = (root / 'client/vpnclient.cpp').read_text()
 assert 'testSystemNetwork' in backend and 'm_systemNetwork.setProxy' in backend
 assert 'Never send this request automatically' in backend
-assert 'systemReachability' in (root / 'qmlbackend/vpnclient.h').read_text()
+assert 'systemReachability' in (root / 'client/vpnclient.h').read_text()
 for expected in ('ManualRedirectPolicy', 'setTransferTimeout', 'QCryptographicHash::Sha256',
                  'ImportSubscription', 'SourcesJson', 'RemoveSubscription', 'reply->abort()', 'transitioning()) return'):
     assert expected in backend, expected
@@ -102,3 +102,12 @@ assert 'void VpnClient::reconnect()' in backend
 assert 'vpn.reconnect()' in qml
 assert '19083' in profile
 print('PASS: end-to-end loopback proxy HTTPS health check, reconnect control')
+
+controller = (root / 'plasmoid/contents/ui/VpnController.qml').read_text()
+assert 'org.kde.plasma.workspace.dbus' in controller
+assert 'SetupNotice' in qml
+for file in (root / 'plasmoid').rglob('*.qml'):
+    assert 'import org.cachyvpn.controller' not in file.read_text()
+assert 'add_library(cachyvpnqml' not in cmake
+assert (root / 'packaging/org.grimhook.VpnClient1.service').exists()
+print('PASS: standalone QML package and per-user D-Bus companion; no custom QML plugin')

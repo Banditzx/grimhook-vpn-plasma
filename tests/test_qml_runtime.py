@@ -14,7 +14,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--renderer", required=True)
     parser.add_argument("--manager", required=True)
-    parser.add_argument("--plugin", required=True)
+    parser.add_argument("--bridge", required=True)
+    parser.add_argument("--missing", action="store_true")
     parser.add_argument("--source", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--editor-only", action="store_true")
@@ -26,10 +27,10 @@ def main():
     source = Path(args.source)
     with tempfile.TemporaryDirectory(prefix="cachyvpn-ui-") as temp:
         base = Path(temp)
+        # Deliberately shadow the legacy module with an unusable plugin.
         plugin = base / "qml/org/cachyvpn/controller"
         plugin.mkdir(parents=True)
-        shutil.copyfile(args.plugin, plugin / "libcachyvpnqml.so")
-        shutil.copyfile(source / "qmlbackend/qmldir", plugin / "qmldir")
+        (plugin / "qmldir").write_text("module org.cachyvpn.controller\nplugin deliberately_missing\n")
         profiles = []
         for i, protocol in enumerate(("vless", "trojan", "tuic", "hysteria2")):
             profiles.append(dict(id=f"synthetic-{i}", name=f"Synthetic {protocol.upper()} server",
@@ -51,8 +52,11 @@ def main():
             WAYLAND_DISPLAY="", QML_IMPORT_PATH=str(base / "qml"), XDG_CACHE_HOME=str(base / "cache"),
             XDG_RUNTIME_DIR=str(base / "runtime"))
         (base / "runtime").mkdir(mode=0o700)
-        server = subprocess.Popen([args.manager, "--serve", str(base)], env=env,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = None
+        companion = None
+        if not args.missing:
+            server = subprocess.Popen([args.manager, "--serve", str(base)], env=env,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def dbus(method, *arguments):
             return subprocess.run(["qdbus6", "--system", "org.cachyvpn.Manager1", "/org/cachyvpn/Manager1",
                 "org.cachyvpn.Manager1." + method, *arguments], env=env,
@@ -62,11 +66,22 @@ def main():
         failures = 0
         try:
             for _ in range(25):
-                if dbus("StatusJson").returncode == 0:
+                if args.missing or dbus("StatusJson").returncode == 0:
                     break
                 time.sleep(0.05)
             else:
                 print("FAIL: synthetic D-Bus service unavailable"); return 1
+            if not args.missing:
+                companion = subprocess.Popen([args.bridge], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for _ in range(40):
+                    request = subprocess.run(["qdbus6", "--session", "org.grimhook.VpnClient1", "/org/grimhook/VpnClient1",
+                        "org.grimhook.VpnClient1.SnapshotJson"], env=env, capture_output=True)
+                    try:
+                        if request.returncode == 0 and json.loads(request.stdout).get("available"): break
+                    except (ValueError, KeyError): pass
+                    time.sleep(.05)
+                else:
+                    print("FAIL: per-user companion did not become ready"); return 1
             for theme in ("Light", "Dark"):
                 config = base / theme.lower()
                 config.mkdir()
@@ -78,7 +93,7 @@ def main():
                         {"address": "192.0.2.0/24", "comment": "Fixture", "enabled": False}]}
                     if dbus("SetRoutingPolicy", json.dumps(policy)).returncode:
                         print("FAIL: routing editor fixture setup"); return 1
-                for page in (("configNetwork.qml",) if args.editor_only else ("main", "active", "configServers.qml", "configSubscriptions.qml", "configAppearance.qml", "configNetwork.qml")):
+                for page in (("main",) if args.missing else ("configNetwork.qml",) if args.editor_only else ("main", "active", "configServers.qml", "configSubscriptions.qml", "configAppearance.qml", "configNetwork.qml")):
                     if page == "active":
                         if dbus("Activate", "synthetic-0").returncode:
                             failures += 1; continue
@@ -99,9 +114,13 @@ def main():
                         dbus("Deactivate")
             return 1 if failures else 0
         finally:
-            dbus("Deactivate")
-            server.kill()
-            server.wait(timeout=3)
+            if server:
+                dbus("Deactivate")
+                server.kill()
+                server.wait(timeout=3)
+            if companion:
+                companion.terminate()
+                companion.wait(timeout=3)
 
 
 if __name__ == "__main__":

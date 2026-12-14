@@ -1,27 +1,29 @@
 # Maintainer: Banditzx — https://github.com/Banditzx
-pkgname=cachyvpn
-pkgver=0.4.0
+pkgname=grimhook-vpn-backend
+pkgver=0.5.0
 pkgrel=1
-pkgdesc='KDE Plasma 6 VPN client with SUB subscriptions; Grimhook VPN'
+pkgdesc='System backend for the Grimhook VPN KDE Plasma widget'
 arch=('x86_64')
 url='https://github.com/Banditzx/grimhook-vpn-plasma'
 license=('MIT')
-depends=('gcc-libs' 'glibc' 'qt6-base>=6.12' 'qt6-declarative>=6.12' 'kirigami' 'plasma-workspace>=6.0' 'dbus' 'polkit' 'systemd' 'ca-certificates' 'sing-box>=1.14.9')
+depends=('gcc-libs' 'glibc' 'qt6-base>=6.12' 'dbus' 'polkit' 'systemd' 'ca-certificates' 'sing-box>=1.14.9')
 makedepends=('cmake' 'ninja')
-optdepends=('xray: VLESS XHTTP / Reality support')
+optdepends=('xray: VLESS XHTTP / Reality support' 'kcmutils: KDE manual proxy settings dialog')
+conflicts=('cachyvpn')
 options=('!debug')
-source=("cachyvpn-$pkgver-source.tar.gz")
-sha256sums=('14f1a762aef68ba794263d7f4010897642a1a7addcf7d9d190a2041198aaebd6')
+source=("grimhook-vpn-$pkgver-source.tar.gz")
+sha256sums=('ea21579cc2d3a27c0fc0756e3587d26bfa9c7170b07bfe07ebdba760e0c8f5b3')
 
 build() {
-  cmake -S "$srcdir/cachyvpn-$pkgver" -B "$srcdir/build" -G Ninja \
+  cmake -S "$srcdir/grimhook-vpn-$pkgver" -B "$srcdir/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
-    -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DCACHYVPN_UI_AUDIT=OFF
+    -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF \
+    -DCACHYVPN_UI_AUDIT=OFF -DCACHYVPN_INSTALL_WIDGET=OFF
   cmake --build "$srcdir/build" --parallel 2
 }
 
 package() {
   DESTDIR="$pkgdir" cmake --install "$srcdir/build"
-  install -Dm644 "$srcdir/cachyvpn-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 "$srcdir/cachyvpn-$pkgver/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$srcdir/grimhook-vpn-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/grimhook-vpn-$pkgver/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

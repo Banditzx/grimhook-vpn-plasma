@@ -3,7 +3,6 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
-import org.cachyvpn.controller 1.0
 
 // Plasma 6 widget. All surface/text/state colours come from the user's KDE
 // colour scheme; no custom dark/light mode toggle or hard-coded palette.
@@ -16,7 +15,7 @@ PlasmoidItem {
     Plasmoid.icon: "network-vpn"
     Plasmoid.hasConfigurationInterface: true
     toolTipMainText: "Grimhook VPN"
-    toolTipSubText: vpn.verified ? "Сервер отвечает · " + vpn.latencyMs + " мс"
+    toolTipSubText: !vpn.initialized ? "Проверяем состояние" : !vpn.available ? "Системная часть недоступна" : vpn.verified ? "Сервер отвечает · " + vpn.latencyMs + " мс"
                     : vpn.running ? "Соединение не подтверждено"
                                   : "VPN отключён"
     switchWidth: Kirigami.Units.gridUnit * 19
@@ -154,10 +153,10 @@ PlasmoidItem {
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
-                            text: vpn.canCancel ? "Ожидаем разрешение" : vpn.verified ? "Сервер отвечает · " + vpn.latencyMs + " мс" :
+                            text: !vpn.initialized ? "Проверяем системную часть" : vpn.canCancel ? "Ожидаем разрешение" : vpn.verified ? "Сервер отвечает · " + vpn.latencyMs + " мс" :
                                   vpn.state === "checking" || vpn.transitioning ? "Проверяем сервер" :
                                   vpn.running ? "Сервер не отвечает на проверку" :
-                                  vpn.available ? "Готов к подключению" : "Требуется установка сервиса"
+                                  vpn.available ? "Готов к подключению" : "Системная часть недоступна"
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                             opacity: 0.7
                             elide: Text.ElideRight
@@ -195,345 +194,361 @@ PlasmoidItem {
                     }
                 }
 
-                Rectangle {
+                SetupNotice {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 59
-                    radius: 9
-                    color: Kirigami.Theme.alternateBackgroundColor
-                    border.width: 1
-                    border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    visible: vpn.initialized && !vpn.available
+                    controller: vpn
+                }
+                QQC2.BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    running: !vpn.initialized
+                    visible: running
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: vpn.available
+                    spacing: 10
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 59
+                        radius: 9
+                        color: Kirigami.Theme.alternateBackgroundColor
+                        border.width: 1
+                        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 11
+                            spacing: 10
+                            Rectangle {
+                                Layout.preferredWidth: 8
+                                Layout.preferredHeight: 8
+                                radius: 4
+                                color: vpn.verified ? Kirigami.Theme.positiveTextColor :
+                                       vpn.running ? Kirigami.Theme.neutralTextColor :
+                                                     Kirigami.Theme.disabledTextColor
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    font.bold: true
+                                    text: vpn.verified ? "Сервер доступен" :
+                                          (vpn.state === "checking" || vpn.transitioning) ? "Проверка подключения" :
+                                          vpn.running ? "Подключение не подтверждено" : "VPN отключён"
+                                    elide: Text.ElideRight
+                                }
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    opacity: 0.75
+                                    text: vpn.running ? popup.activeProfile().name +
+                                          (vpn.verified && Plasmoid.configuration.showLatency ?
+                                           " · " + vpn.latencyMs + " мс" : "") : "Выбери сервер ниже"
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            QQC2.ToolButton {
+                                visible: vpn.running || vpn.transitioning || vpn.canCancel
+                                enabled: vpn.available && !vpn.busy
+                                icon.name: "network-connect"
+                                icon.width: 16
+                                icon.height: 16
+                                onClicked: vpn.probeNow()
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: "Проверить сервер"
+                            }
+                        }
+                    }
+
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: vpn.running && vpn.useTun && !vpn.tunPresent
+                        text: "Системное подключение не готово. Открой настройки сети."
+                        color: Kirigami.Theme.negativeTextColor
+                        wrapMode: Text.Wrap
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    }
 
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 11
-                        spacing: 10
-                        Rectangle {
-                            Layout.preferredWidth: 8
-                            Layout.preferredHeight: 8
-                            radius: 4
-                            color: vpn.verified ? Kirigami.Theme.positiveTextColor :
-                                   vpn.running ? Kirigami.Theme.neutralTextColor :
-                                                 Kirigami.Theme.disabledTextColor
-                        }
-                        ColumnLayout {
+                        visible: vpn.running || vpn.transitioning || vpn.canCancel
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC2.Button {
                             Layout.fillWidth: true
-                            spacing: 2
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                font.bold: true
-                                text: vpn.verified ? "Сервер доступен" :
-                                      (vpn.state === "checking" || vpn.transitioning) ? "Проверка подключения" :
-                                      vpn.running ? "Подключение не подтверждено" : "VPN отключён"
-                                elide: Text.ElideRight
-                            }
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                opacity: 0.75
-                                text: vpn.running ? popup.activeProfile().name +
-                                      (vpn.verified && Plasmoid.configuration.showLatency ?
-                                       " · " + vpn.latencyMs + " мс" : "") : "Выбери сервер ниже"
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                            }
+                            Layout.preferredHeight: 36
+                            enabled: vpn.available && !vpn.busy && vpn.running && !vpn.transitioning
+                            text: "Повторить"
+                            icon.name: "view-refresh"
+                            onClicked: vpn.reconnect()
+                            QQC2.ToolTip.text: "Переподключиться к выбранному серверу"
+                            QQC2.ToolTip.visible: hovered
                         }
-                        QQC2.ToolButton {
-                            visible: vpn.running || vpn.transitioning || vpn.canCancel
-                            enabled: vpn.available && !vpn.busy
-                            icon.name: "network-connect"
+                        QQC2.Button {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            enabled: vpn.available && (!vpn.busy || vpn.canCancel)
+                            text: (vpn.transitioning || vpn.canCancel) ? "Отменить / отключить" : "Отключить VPN"
+                            icon.name: "media-playback-stop"
                             icon.width: 16
                             icon.height: 16
-                            onClicked: vpn.probeNow()
-                            QQC2.ToolTip.visible: hovered
-                            QQC2.ToolTip.text: "Проверить сервер"
+                            onClicked: vpn.deactivate()
                         }
                     }
-                }
 
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    visible: vpn.running && vpn.useTun && !vpn.tunPresent
-                    text: "Системное подключение не готово. Открой настройки сети."
-                    color: Kirigami.Theme.negativeTextColor
-                    wrapMode: Text.Wrap
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                }
-
-                RowLayout {
-                    visible: vpn.running || vpn.transitioning || vpn.canCancel
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    QQC2.Button {
+                    RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        enabled: vpn.available && !vpn.busy && vpn.running && !vpn.transitioning
-                        text: "Повторить"
-                        icon.name: "view-refresh"
-                        onClicked: vpn.reconnect()
-                        QQC2.ToolTip.text: "Переподключиться к выбранному серверу"
-                        QQC2.ToolTip.visible: hovered
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: !vpn.useTun ? "Локальный прокси" : vpn.routingMode === "selected" ?
+                                  "VPN только для выбранных ресурсов" : "Весь трафик через VPN"
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            wrapMode: Text.Wrap
+                            opacity: 0.75
+                        }
+                        QQC2.ToolButton {
+                            text: "Изменить"
+                            onClicked: root.openSettings()
+                            QQC2.ToolTip.visible: hovered
+                            QQC2.ToolTip.text: "Выбери раздел «Сеть» в настройках"
+                        }
                     }
-                    QQC2.Button {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        enabled: vpn.available && (!vpn.busy || vpn.canCancel)
-                        text: (vpn.transitioning || vpn.canCancel) ? "Отменить / отключить" : "Отключить VPN"
-                        icon.name: "media-playback-stop"
-                        icon.width: 16
-                        icon.height: 16
-                        onClicked: vpn.deactivate()
-                    }
-                }
 
-                RowLayout {
-                    Layout.fillWidth: true
                     QQC2.Label {
+                        visible: !vpn.useTun
                         Layout.fillWidth: true
-                        text: !vpn.useTun ? "Локальный прокси" : vpn.routingMode === "selected" ?
-                              "VPN только для выбранных ресурсов" : "Весь трафик через VPN"
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        text: "Выбери прокси в настройках приложений, которые должны использовать VPN."
+                        textFormat: Text.PlainText
                         wrapMode: Text.Wrap
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
                         opacity: 0.75
                     }
-                    QQC2.ToolButton {
-                        text: "Изменить"
-                        onClicked: root.openSettings()
-                        QQC2.ToolTip.visible: hovered
-                        QQC2.ToolTip.text: "Выбери раздел «Сеть» в настройках"
+                    QQC2.Button {
+                        visible: !vpn.useTun
+                        Layout.fillWidth: true
+                        text: "Настройки прокси KDE"
+                        icon.name: "configure"
+                        onClicked: vpn.openProxySettings()
                     }
-                }
 
-                QQC2.Label {
-                    visible: !vpn.useTun
-                    Layout.fillWidth: true
-                    text: "Выбери прокси в настройках приложений, которые должны использовать VPN."
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                    opacity: 0.75
-                }
-                QQC2.Button {
-                    visible: !vpn.useTun
-                    Layout.fillWidth: true
-                    text: "Настройки прокси KDE"
-                    icon.name: "configure"
-                    onClicked: vpn.openProxySettings()
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    QQC2.Label {
-                        text: "Протоколы"
-                        font.bold: true
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC2.Label {
+                            text: "Протоколы"
+                            font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        QQC2.Label {
+                            text: vpn.profiles.length + " узл."
+                            opacity: 0.66
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        }
                     }
-                    Item { Layout.fillWidth: true }
-                    QQC2.Label {
-                        text: vpn.profiles.length + " узл."
-                        opacity: 0.66
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                    }
-                }
 
-                GridLayout {
-                    id: protocolGrid
-                    Layout.fillWidth: true
-                    columns: width < Kirigami.Units.gridUnit * 18 ? 1 : 2
-                    columnSpacing: Kirigami.Units.smallSpacing * 2
-                    rowSpacing: Kirigami.Units.smallSpacing * 2
+                    GridLayout {
+                        id: protocolGrid
+                        Layout.fillWidth: true
+                        columns: width < Kirigami.Units.gridUnit * 18 ? 1 : 2
+                        columnSpacing: Kirigami.Units.smallSpacing * 2
+                        rowSpacing: Kirigami.Units.smallSpacing * 2
 
-                    Repeater {
-                        model: popup.protocolOrder
-                        delegate: QQC2.Button {
-                            id: protocolButton
-                            required property string modelData
-                            readonly property var groupData: popup.protocolGroup(modelData)
-                            readonly property bool selected: vpn.running && popup.activeProtocol() === modelData
-                            readonly property bool availableProtocol: groupData.count > 0
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            Layout.preferredWidth: 150
-                            Layout.preferredHeight: Math.max(66, implicitContentHeight + topPadding + bottomPadding)
-                            leftPadding: Kirigami.Units.largeSpacing
-                            rightPadding: Kirigami.Units.largeSpacing
-                            topPadding: Kirigami.Units.smallSpacing
-                            bottomPadding: Kirigami.Units.smallSpacing
-                            enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning && availableProtocol
-                            onClicked: vpn.activate(groupData.firstId)
-                            QQC2.ToolTip.visible: hovered
-                            QQC2.ToolTip.text: selected ? "Подключённый протокол" :
-                                                  !availableProtocol ? "Нет серверов" :
-                                                  vpn.running ? "Сначала отключи VPN" :
-                                                  "Подключить " + popup.protocolTitle(modelData)
+                        Repeater {
+                            model: popup.protocolOrder
+                            delegate: QQC2.Button {
+                                id: protocolButton
+                                required property string modelData
+                                readonly property var groupData: popup.protocolGroup(modelData)
+                                readonly property bool selected: vpn.running && popup.activeProtocol() === modelData
+                                readonly property bool availableProtocol: groupData.count > 0
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 150
+                                Layout.preferredHeight: Math.max(66, implicitContentHeight + topPadding + bottomPadding)
+                                leftPadding: Kirigami.Units.largeSpacing
+                                rightPadding: Kirigami.Units.largeSpacing
+                                topPadding: Kirigami.Units.smallSpacing
+                                bottomPadding: Kirigami.Units.smallSpacing
+                                enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning && availableProtocol
+                                onClicked: vpn.activate(groupData.firstId)
+                                QQC2.ToolTip.visible: hovered
+                                QQC2.ToolTip.text: selected ? "Подключённый протокол" :
+                                                      !availableProtocol ? "Нет серверов" :
+                                                      vpn.running ? "Сначала отключи VPN" :
+                                                      "Подключить " + popup.protocolTitle(modelData)
 
-                            background: Rectangle {
-                                radius: 10
-                                color: protocolButton.selected ?
-                                       Qt.rgba(Kirigami.Theme.highlightColor.r,
-                                               Kirigami.Theme.highlightColor.g,
-                                               Kirigami.Theme.highlightColor.b, 0.16) :
-                                       Kirigami.Theme.alternateBackgroundColor
-                                border.width: protocolButton.selected ? 2 : 1
-                                border.color: protocolButton.selected ? Kirigami.Theme.highlightColor :
-                                              Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
-                            }
-                            contentItem: RowLayout {
-                                spacing: Kirigami.Units.smallSpacing * 2
-                                Rectangle {
-                                    Layout.preferredWidth: 30
-                                    Layout.preferredHeight: 30
-                                    Layout.alignment: Qt.AlignVCenter
-                                    radius: 8
-                                    color: Kirigami.Theme.backgroundColor
-                                    border.width: 1
-                                    border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
+                                background: Rectangle {
+                                    radius: 10
+                                    color: protocolButton.selected ?
+                                           Qt.rgba(Kirigami.Theme.highlightColor.r,
+                                                   Kirigami.Theme.highlightColor.g,
+                                                   Kirigami.Theme.highlightColor.b, 0.16) :
+                                           Kirigami.Theme.alternateBackgroundColor
+                                    border.width: protocolButton.selected ? 2 : 1
+                                    border.color: protocolButton.selected ? Kirigami.Theme.highlightColor :
+                                                  Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
+                                }
+                                contentItem: RowLayout {
+                                    spacing: Kirigami.Units.smallSpacing * 2
+                                    Rectangle {
+                                        Layout.preferredWidth: 30
+                                        Layout.preferredHeight: 30
+                                        Layout.alignment: Qt.AlignVCenter
+                                        radius: 8
+                                        color: Kirigami.Theme.backgroundColor
+                                        border.width: 1
+                                        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.2)
+                                        QQC2.Label {
+                                            anchors.centerIn: parent
+                                            text: popup.protocolLetter(protocolButton.modelData)
+                                            font.bold: true
+                                            font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                                            color: protocolButton.selected ? Kirigami.Theme.highlightColor :
+                                                   Kirigami.Theme.textColor
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 2
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            font.bold: true
+                                            font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                                            color: Kirigami.Theme.textColor
+                                            text: popup.protocolTitle(protocolButton.modelData)
+                                            elide: Text.ElideRight
+                                        }
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: protocolButton.availableProtocol ?
+                                                  "Серверов: " + protocolButton.groupData.count : "Нет серверов"
+                                            elide: Text.ElideRight
+                                            color: Kirigami.Theme.disabledTextColor
+                                        }
+                                    }
                                     QQC2.Label {
-                                        anchors.centerIn: parent
-                                        text: popup.protocolLetter(protocolButton.modelData)
-                                        font.bold: true
-                                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                                        Layout.preferredWidth: 15
+                                        horizontalAlignment: Text.AlignHCenter
+                                        font.bold: protocolButton.selected
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        text: protocolButton.selected ? "●" : ""
                                         color: protocolButton.selected ? Kirigami.Theme.highlightColor :
                                                Kirigami.Theme.textColor
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: Plasmoid.configuration.showServerList && vpn.profiles.length > 0
+                        QQC2.Label { text: "Серверы"; font.bold: true }
+                        Item { Layout.fillWidth: true }
+                        QQC2.ToolButton {
+                            text: "Настройки"
+                            icon.name: "configure"
+                            enabled: true
+                            onClicked: root.openSettings()
+                            QQC2.ToolTip.visible: hovered
+                            QQC2.ToolTip.text: "Открыть настройки подписок и серверов"
+                        }
+                    }
+                    ListView {
+                        id: profileList
+                        visible: Plasmoid.configuration.showServerList && vpn.profiles.length > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(4, vpn.profiles.length) * 47
+                        model: vpn.profiles
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        delegate: QQC2.ItemDelegate {
+                            id: entry
+                            required property var modelData
+                            width: profileList.width
+                            height: Math.max(47, implicitContentHeight + topPadding + bottomPadding)
+                            enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning
+                            leftPadding: Kirigami.Units.largeSpacing
+                            rightPadding: Kirigami.Units.largeSpacing
+                            highlighted: vpn.running && vpn.activeId === modelData.id
+                            Kirigami.Theme.inherit: false
+                            Kirigami.Theme.colorSet: Kirigami.Theme.View
+                            Kirigami.Theme.colorGroup: Kirigami.Theme.Active
+                            background: Rectangle {
+                                radius: 7
+                                color: entry.highlighted ?
+                                       Qt.rgba(Kirigami.Theme.highlightColor.r,
+                                               Kirigami.Theme.highlightColor.g,
+                                               Kirigami.Theme.highlightColor.b, 0.12) :
+                                       entry.hovered && entry.enabled ? Kirigami.Theme.alternateBackgroundColor : "transparent"
+                            }
+                            onClicked: vpn.activate(modelData.id)
+                            QQC2.ToolTip.visible: hovered && modelData.warnings && modelData.warnings.length > 0
+                            QQC2.ToolTip.text: modelData.warnings ? modelData.warnings.join("\n") : ""
+                            contentItem: RowLayout {
+                                opacity: entry.enabled || entry.highlighted ? 1.0 : 0.6
+                                spacing: Kirigami.Units.largeSpacing
+                                Kirigami.Icon {
+                                    source: "network-vpn"
+                                    color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
+                                    opacity: 0.75
+                                }
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    spacing: 2
+                                    spacing: 1
                                     QQC2.Label {
                                         Layout.fillWidth: true
-                                        font.bold: true
-                                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                                        color: Kirigami.Theme.textColor
-                                        text: popup.protocolTitle(protocolButton.modelData)
-                                        elide: Text.ElideRight
-                                    }
-                                    QQC2.Label {
-                                        Layout.fillWidth: true
+                                        color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
+                                        text: entry.modelData.name + (entry.modelData.warnings && entry.modelData.warnings.length ? " · есть ограничения" : "")
                                         font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                        text: protocolButton.availableProtocol ?
-                                              "Серверов: " + protocolButton.groupData.count : "Нет серверов"
                                         elide: Text.ElideRight
-                                        color: Kirigami.Theme.disabledTextColor
+                                        textFormat: Text.PlainText
+                                    }
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
+                                        text: popup.protocolTitle(entry.modelData.type)
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        opacity: 0.7
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
                                     }
                                 }
-                                QQC2.Label {
-                                    Layout.preferredWidth: 15
-                                    horizontalAlignment: Text.AlignHCenter
-                                    font.bold: protocolButton.selected
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    text: protocolButton.selected ? "●" : ""
-                                    color: protocolButton.selected ? Kirigami.Theme.highlightColor :
-                                           Kirigami.Theme.textColor
-                                }
-                            }
-                        }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: Plasmoid.configuration.showServerList && vpn.profiles.length > 0
-                    QQC2.Label { text: "Серверы"; font.bold: true }
-                    Item { Layout.fillWidth: true }
-                    QQC2.ToolButton {
-                        text: "Настройки"
-                        icon.name: "configure"
-                        enabled: true
-                        onClicked: root.openSettings()
-                        QQC2.ToolTip.visible: hovered
-                        QQC2.ToolTip.text: "Открыть настройки подписок и серверов"
-                    }
-                }
-                ListView {
-                    id: profileList
-                    visible: Plasmoid.configuration.showServerList && vpn.profiles.length > 0
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(4, vpn.profiles.length) * 47
-                    model: vpn.profiles
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    delegate: QQC2.ItemDelegate {
-                        id: entry
-                        required property var modelData
-                        width: profileList.width
-                        height: Math.max(47, implicitContentHeight + topPadding + bottomPadding)
-                        enabled: vpn.available && !vpn.busy && !vpn.running && !vpn.transitioning
-                        leftPadding: Kirigami.Units.largeSpacing
-                        rightPadding: Kirigami.Units.largeSpacing
-                        highlighted: vpn.running && vpn.activeId === modelData.id
-                        Kirigami.Theme.inherit: false
-                        Kirigami.Theme.colorSet: Kirigami.Theme.View
-                        Kirigami.Theme.colorGroup: Kirigami.Theme.Active
-                        background: Rectangle {
-                            radius: 7
-                            color: entry.highlighted ?
-                                   Qt.rgba(Kirigami.Theme.highlightColor.r,
-                                           Kirigami.Theme.highlightColor.g,
-                                           Kirigami.Theme.highlightColor.b, 0.12) :
-                                   entry.hovered && entry.enabled ? Kirigami.Theme.alternateBackgroundColor : "transparent"
-                        }
-                        onClicked: vpn.activate(modelData.id)
-                        QQC2.ToolTip.visible: hovered && modelData.warnings && modelData.warnings.length > 0
-                        QQC2.ToolTip.text: modelData.warnings ? modelData.warnings.join("\n") : ""
-                        contentItem: RowLayout {
-                            opacity: entry.enabled || entry.highlighted ? 1.0 : 0.6
-                            spacing: Kirigami.Units.largeSpacing
-                            Kirigami.Icon {
-                                source: "network-vpn"
-                                color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
-                                Layout.preferredWidth: 18
-                                Layout.preferredHeight: 18
-                                opacity: 0.75
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-                                QQC2.Label {
-                                    Layout.fillWidth: true
+                                Kirigami.Icon {
                                     color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
-                                    text: entry.modelData.name + (entry.modelData.warnings && entry.modelData.warnings.length ? " · есть ограничения" : "")
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    elide: Text.ElideRight
-                                    textFormat: Text.PlainText
+                                    source: entry.highlighted ? "emblem-default" : "media-playback-start"
+                                    Layout.preferredWidth: 16
+                                    Layout.preferredHeight: 16
                                 }
-                                QQC2.Label {
-                                    Layout.fillWidth: true
-                                    color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
-                                    text: popup.protocolTitle(entry.modelData.type)
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    opacity: 0.7
-                                    elide: Text.ElideRight
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                            Kirigami.Icon {
-                                color: entry.highlighted ? root.foregroundColor : Kirigami.Theme.textColor
-                                source: entry.highlighted ? "emblem-default" : "media-playback-start"
-                                Layout.preferredWidth: 16
-                                Layout.preferredHeight: 16
                             }
                         }
                     }
-                }
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    visible: vpn.profiles.length === 0
-                    text: "Нет серверов. Добавь подписку или ссылку через настройки виджета."
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                    opacity: 0.72
-                }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: vpn.profiles.length === 0
+                        text: "Нет серверов. Добавь подписку или ссылку через настройки виджета."
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        opacity: 0.72
+                    }
 
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    visible: vpn.error.length > 0
-                    text: "Не удалось выполнить действие. Проверь настройки подключения."
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                    color: Kirigami.Theme.negativeTextColor
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        visible: vpn.error.length > 0
+                        text: "Не удалось выполнить действие. Проверь настройки подключения."
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        color: Kirigami.Theme.negativeTextColor
+                    }
                 }
 
             }

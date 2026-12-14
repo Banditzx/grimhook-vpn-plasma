@@ -140,7 +140,10 @@ void VpnClient::refresh()
         QDBusPendingReply<QString> reply = *watcher;
         watcher->deleteLater();
         if (serial != m_serial) return;
+        m_initialized = true;
         if (reply.isError()) {
+            m_reconnectId.clear();
+            m_reconnectActive = false;
             m_available = false;
             m_running = false;
             m_verified = false;
@@ -150,12 +153,16 @@ void VpnClient::refresh()
             m_tunPresent = false;
             m_state = QStringLiteral("offline");
             resetSystemNetwork();
-            m_error = QStringLiteral("Сервис CachyVPN недоступен. Проверь systemctl status cachyvpn.service");
+            m_error = QStringLiteral("Системная служба Grimhook VPN недоступна.");
             emit changed();
             return;
         }
         const auto json = QJsonDocument::fromJson(reply.value().toUtf8());
-        if (!json.isObject()) return;
+        if (!json.isObject()) {
+            m_reconnectId.clear(); m_reconnectActive = false; m_available = false;
+            m_error = QStringLiteral("Системная служба вернула некорректное состояние.");
+            emit changed(); return;
+        }
         const auto data = json.object();
         m_available = true;
         const bool oldRunning = m_running;
@@ -172,6 +179,9 @@ void VpnClient::refresh()
         m_routingRules = data.value(QStringLiteral("routingRules")).toArray().toVariantList();
         m_ipv4OnlyDns = data.value(QStringLiteral("ipv4OnlyDns")).toBool(true);
         m_tunPresent = data.value(QStringLiteral("tunPresent")).toBool(false);
+        if (m_state == QLatin1String("error") || m_state == QLatin1String("offline")) {
+            m_reconnectId.clear(); m_reconnectActive = false;
+        }
         const QString serviceError = data.value(QStringLiteral("error")).toString();
         m_error = !m_actionError.isEmpty() ? m_actionError : serviceError;
         if (!m_running || !m_useTun || !m_verified || oldId != m_activeId || !oldRunning) {
@@ -217,6 +227,7 @@ void VpnClient::refresh()
 void VpnClient::failAction(const QString &text)
 {
     m_busy = false;
+    m_reconnectActive = false;
     m_actionError = text;
     m_error = text;
     emit changed();
@@ -244,6 +255,7 @@ void VpnClient::execute(const QString &method, const QVariantList &args)
         m_busy = false;
         if (reply.type() == QDBusMessage::ErrorMessage) {
             m_reconnectId.clear();
+            m_reconnectActive = false;
             m_actionError = reply.errorMessage();
             m_error = m_actionError;
             emit changed();
@@ -256,6 +268,7 @@ void VpnClient::execute(const QString &method, const QVariantList &args)
         } else {
             m_actionError.clear();
             m_error.clear();
+            if (method == QLatin1String("Activate")) m_reconnectActive = false;
             if (method == QLatin1String("ImportUrl")) {
                 m_importSummary = QStringLiteral("Сервер добавлен. Ограничения параметров показаны в списке серверов.");
                 emit importSucceeded();
@@ -377,12 +390,14 @@ void VpnClient::deactivate()
 {
     if (m_busy && !canCancel()) return;
     m_reconnectId.clear();
+    m_reconnectActive = false;
     execute(QStringLiteral("Deactivate"), {});
 }
 void VpnClient::reconnect()
 {
     if (m_busy || !m_running || m_activeId.isEmpty()) return;
     m_reconnectId = m_activeId;
+    m_reconnectActive = true;
     execute(QStringLiteral("Deactivate"), {});
 }
 void VpnClient::removeProfile(const QString &id) { execute(QStringLiteral("Remove"), {id}); }

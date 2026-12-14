@@ -37,6 +37,8 @@ class VpnClient : public QObject {
 
 public:
     explicit VpnClient(QObject *parent = nullptr);
+    bool initialized() const { return m_initialized; }
+    bool reconnecting() const { return m_reconnectActive; }
     bool available() const { return m_available; }
     bool running() const { return m_running; }
     bool verified() const { return m_verified; }
@@ -113,6 +115,8 @@ private:
     int m_latencyMs = -1;
     bool m_running = false;
     bool m_available = false;
+    bool m_initialized = false;
+    bool m_reconnectActive = false;
     bool m_verified = false;
     bool m_busy = false;
     quint64 m_serial = 0;

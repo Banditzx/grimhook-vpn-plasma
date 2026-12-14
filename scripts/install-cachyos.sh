@@ -7,6 +7,13 @@ if [[ ${EUID} -eq 0 ]]; then
     exit 1
 fi
 
+WIDGET_INSTALL=ON
+if [[ ${1:-} == --backend-only ]]; then
+    WIDGET_INSTALL=OFF
+elif [[ $# -gt 0 ]]; then
+    echo "Usage: $0 [--backend-only]" >&2
+    exit 2
+fi
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if systemctl is-active --quiet cachyvpn.service; then
@@ -19,11 +26,12 @@ if systemctl is-active --quiet cachyvpn.service; then
 fi
 
 sudo pacman -S --needed --noconfirm \
-    base-devel cmake ninja pkgconf qt6-base qt6-declarative \
+    base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-tools \
     polkit sing-box kirigami python dbus openssl curl
 
 cmake -S "$REPO_DIR" -B "$REPO_DIR/build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCACHYVPN_INSTALL_WIDGET="$WIDGET_INSTALL"
 cmake --build "$REPO_DIR/build" --parallel
 ctest --test-dir "$REPO_DIR/build" --output-on-failure
 python3 "$REPO_DIR/tests/check_project.py"
@@ -45,6 +53,10 @@ sudo systemctl restart cachyvpn.service
 if ! sudo systemctl is-active --quiet cachyvpn.service; then
     echo "CachyVPN service failed to start. Inspect: sudo journalctl -u cachyvpn.service -n 50" >&2
     exit 1
+fi
+if [[ "$WIDGET_INSTALL" == OFF ]]; then
+    echo "Installed Grimhook VPN system backend. Add/update the widget separately using the .plasmoid archive."
+    exit 0
 fi
 if command -v kbuildsycoca6 >/dev/null 2>&1; then
     kbuildsycoca6 --noincremental >/dev/null 2>&1 || true

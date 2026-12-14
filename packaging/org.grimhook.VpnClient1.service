@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.grimhook.VpnClient1
+Exec=/usr/bin/grimhook-vpn-client

@@ -6,7 +6,8 @@ umask 077
 backup_dir="/var/backups/cachyvpn/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 install -d -m 700 "$backup_dir"
 paths=()
-for path in usr/bin/cachyvpn-daemon usr/lib/qt6/qml/org/cachyvpn/controller \
+for path in usr/bin/grimhook-vpn-client usr/share/dbus-1/services/org.grimhook.VpnClient1.service \
+  usr/bin/cachyvpn-daemon usr/lib/qt6/qml/org/cachyvpn/controller \
   usr/share/plasma/plasmoids/org.cachyvpn.widget usr/share/icons/hicolor/scalable/apps/cachyvpn.svg \
   usr/lib/systemd/system/cachyvpn.service usr/share/dbus-1/system.d/org.cachyvpn.Manager1.conf \
   usr/share/polkit-1/actions/org.cachyvpn.policy; do

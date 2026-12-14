@@ -16,7 +16,8 @@ ColumnLayout {
 
     function reload() {
         draftMode = controller.routingMode
-        draftRules = JSON.parse(JSON.stringify(controller.routingRules))
+        if (JSON.stringify(draftRules) !== JSON.stringify(controller.routingRules))
+            draftRules = JSON.parse(JSON.stringify(controller.routingRules))
     }
     function edited() { dirty = true; saved = false }
     function updateRow(index, key, value) {

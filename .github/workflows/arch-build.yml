@@ -16,7 +16,7 @@ jobs:
       - name: Install system dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel git cmake ninja pkgconf \
-            qt6-base qt6-declarative polkit sing-box kirigami python dbus openssl curl
+            qt6-base qt6-declarative qt6-tools polkit sing-box kirigami python dbus openssl curl
       - uses: actions/checkout@v4
       - name: Build C++ components
         run: |

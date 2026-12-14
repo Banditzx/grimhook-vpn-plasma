@@ -2,10 +2,10 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
     "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>CachyVPN</vendor>
+  <vendor>Grimhook VPN</vendor>
   <action id="org.cachyvpn.view">
-    <description>View local CachyVPN state</description>
-    <message>Allow viewing CachyVPN status and server names?</message>
+    <description>View local Grimhook VPN state</description>
+    <message>Allow viewing Grimhook VPN status and server names?</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
@@ -13,7 +13,7 @@
     </defaults>
   </action>
   <action id="org.cachyvpn.manage">
-    <description>Manage CachyVPN profiles and network routing</description>
+    <description>Manage Grimhook VPN profiles and network routing</description>
     <message>Administrator authorization is required to manage system VPN routing</message>
     <defaults>
       <allow_any>no</allow_any>
