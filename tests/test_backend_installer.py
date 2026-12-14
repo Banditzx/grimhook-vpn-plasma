@@ -59,6 +59,18 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaises(i.Cancelled): i.gui()
             download.assert_not_called()
 
+    def test_failure_dialog_is_visible_after_popup_closes(self):
+        with patch.object(i, 'run') as command:
+            i.notify_result({'success': False, 'message': 'Release not published'})
+            args = command.call_args.args[0]
+            self.assertIn('--error', args)
+            self.assertIn('Release not published', args)
+            command.reset_mock()
+            i.notify_result({'success': False, 'cancelled': True})
+            command.assert_not_called()
+            i.notify_result({'success': True, 'message': 'Installed'})
+            self.assertIn('--passivepopup', command.call_args.args[0])
+
     def test_detached_worker_and_single_user_install(self):
         with tempfile.TemporaryDirectory() as name, patch.object(i, 'state_directory', return_value=Path(name)), patch.object(i.subprocess, 'Popen') as spawn:
             value = i.launch(True)

@@ -12,7 +12,7 @@ optdepends=('xray: VLESS XHTTP / Reality support' 'kcmutils: KDE manual proxy se
 conflicts=('cachyvpn')
 options=('!debug')
 source=("grimhook-vpn-$pkgver-source.tar.gz")
-sha256sums=('d0c8d7f7d55a230160394a4dc24b5348e23932a26bb27bed70065bc681adc095')
+sha256sums=('9424a84493f401905fe768801ac267d72053f1d73f34c24b2da81a565f468a47')
 
 build() {
   cmake -S "$srcdir/grimhook-vpn-$pkgver" -B "$srcdir/build" -G Ninja \

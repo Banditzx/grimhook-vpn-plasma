@@ -291,6 +291,19 @@ def launch(choose_file):
         os.close(lockfd)
 
 
+def notify_result(answer):
+    # The confirmation dialog hides the panel popup. Always show the final result
+    # outside Plasma as well, so a failed download cannot look like no action.
+    if answer.get('cancelled'):
+        return
+    message = answer.get('message') or 'Установка не завершена.'
+    options = ['--passivepopup', message, '8'] if answer.get('success') else ['--error', message]
+    try:
+        run(['/usr/bin/kdialog', '--title', 'Grimhook VPN', *options], timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        pass  # The persistent result remains available in the widget.
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--choose-file', action='store_true')
@@ -324,6 +337,8 @@ def main():
         answer = {'running': False, 'success': False, 'message': str(error)}; code = 1
     if worker:
         write_state(answer)
+        os.close(args.worker)  # Do not keep the installer lock while showing the result.
+        notify_result(answer)
     print(json.dumps(answer, ensure_ascii=False))
     return code
 
