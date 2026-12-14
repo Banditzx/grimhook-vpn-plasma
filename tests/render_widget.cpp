@@ -95,6 +95,11 @@ int main(int argc, char **argv)
         });
     }
     QTimer::singleShot(1800, &app, [&] {
+        if (configurationPage && qEnvironmentVariable("CACHYVPN_UI_INSTALLER_CHECK") == "1" &&
+            !configurationPage->property("installerDone").toBool()) {
+            ++qmlErrors;
+            std::puts("FAIL: installer runner did not return the synthetic result");
+        }
         auto *full = item->fullRepresentationItem();
         if (!full) { std::puts("FAIL: full representation unavailable"); app.exit(1); return; }
         const auto shot = window.grabWindow();

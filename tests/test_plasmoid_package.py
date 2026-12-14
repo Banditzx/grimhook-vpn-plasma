@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install the generated archive into private XDG data and render it without backend."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,10 +21,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix='grimhook-package-') as name:
         base = Path(name)
         package = base/'widget.plasmoid'
-        subprocess.run([sys.executable, str(args.source/'scripts/build-plasmoid.py'), '--output', str(package)], check=True)
+        backend = base/'grimhook-vpn-backend-0.5.1-1-x86_64.pkg.tar.zst'
+        backend.write_bytes(b'synthetic backend artifact; never installed')
+        subprocess.run([sys.executable, str(args.source/'scripts/build-plasmoid.py'), '--backend-package', str(backend), '--output', str(package)], check=True)
         with zipfile.ZipFile(package) as archive:
             names = archive.namelist()
             assert 'metadata.json' in names and 'LICENSE' in names
+            assert 'contents/installer/install-backend.py' in names
+            manifest = json.loads(archive.read('contents/installer/backend-release.json'))
+            assert manifest['sha256'] == hashlib.sha256(backend.read_bytes()).hexdigest()
+            assert '/releases/download/v0.5.1/' in manifest['url']
             assert all(not n.startswith(('/', '../')) and '/..' not in n for n in names)
             assert not any(n.endswith(('.so','.dll','.exe','.pyc')) for n in names)
             for n in names:
@@ -40,7 +47,7 @@ def main():
         path = base/'data/plasma/plasmoids/org.cachyvpn.widget'
         metadata = json.loads((path/'metadata.json').read_text())
         assert metadata['KPlugin']['Name']=='Grimhook VPN'
-        assert metadata['KPlugin']['Version']=='0.5.0'
+        assert metadata['KPlugin']['Version']=='0.5.1'
         wrapper = base/'source'; wrapper.mkdir()
         (wrapper/'plasmoid').symlink_to(path, target_is_directory=True)
         r = subprocess.run([sys.executable, str(args.source/'tests/test_qml_runtime.py'), '--missing',

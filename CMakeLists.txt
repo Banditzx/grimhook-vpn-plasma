@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(CachyVPN VERSION 0.5.0 LANGUAGES CXX)
+project(CachyVPN VERSION 0.5.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,6 +35,7 @@ install(FILES packaging/org.cachyvpn.Manager1.conf DESTINATION ${CMAKE_INSTALL_D
 install(FILES packaging/org.cachyvpn.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 
 if(BUILD_TESTING)
+    add_test(NAME backend_installer COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_backend_installer.py)
     add_executable(cachyvpn-tests tests/test_profiles.cpp src/routing.cpp src/profile.cpp src/profile.h
         src/subscription.cpp src/subscription.h)
     target_include_directories(cachyvpn-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -94,6 +95,10 @@ if(CACHYVPN_UI_AUDIT)
             --bridge $<TARGET_FILE:grimhook-vpn-client> --source ${CMAKE_CURRENT_SOURCE_DIR}
             --output ${CMAKE_CURRENT_BINARY_DIR}/ui-missing)
         set_tests_properties(qml_without_backend PROPERTIES TIMEOUT 20)
+        add_test(NAME installer_qml_runner COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/session-bus.conf -- python3
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_installer_runner.py --source ${CMAKE_CURRENT_SOURCE_DIR}
+            --renderer $<TARGET_FILE:cachyvpn-render>)
+        set_tests_properties(installer_qml_runner PROPERTIES TIMEOUT 20)
         add_test(NAME plasmoid_installation COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/session-bus.conf -- python3
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_plasmoid_package.py --source ${CMAKE_CURRENT_SOURCE_DIR}
             --renderer $<TARGET_FILE:cachyvpn-render> --manager $<TARGET_FILE:cachyvpn-manager-tests>

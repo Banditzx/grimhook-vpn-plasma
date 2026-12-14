@@ -6,6 +6,10 @@ import org.kde.kirigami as Kirigami
 ColumnLayout {
     id: notice
     required property var controller
+    BackendInstaller {
+        id: installer
+        onInstalled: notice.controller.refresh()
+    }
     spacing: Kirigami.Units.largeSpacing
     Kirigami.Icon {
         source: "network-vpn"
@@ -29,6 +33,31 @@ ColumnLayout {
         opacity: 0.8
     }
     QQC2.Button {
+        objectName: "installBackendButton"
+        Layout.fillWidth: true
+        text: installer.busy ? "Установка…" : "Установить системную часть"
+        icon.name: "system-software-install"
+        enabled: !installer.busy
+        onClicked: installer.start(false)
+    }
+    QQC2.ToolButton {
+        Layout.fillWidth: true
+        text: "Установить из файла…"
+        enabled: !installer.busy
+        onClicked: installer.start(true)
+    }
+    QQC2.BusyIndicator {
+        Layout.alignment: Qt.AlignHCenter
+        running: installer.busy
+        visible: running
+    }
+    QQC2.Label {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: installer.message
+        wrapMode: Text.Wrap
+    }
+    QQC2.Button {
         Layout.fillWidth: true
         text: "Инструкция по установке"
         icon.name: "help-contents"
@@ -42,7 +71,7 @@ ColumnLayout {
     }
     QQC2.Label {
         Layout.fillWidth: true
-        text: "После установки системной части нажми «Повторить проверку»."
+        text: "Автоустановка: CachyOS / Arch Linux x86_64. Потребуется пароль администратора."
         wrapMode: Text.Wrap
         font.pointSize: Kirigami.Theme.smallFont.pointSize
         opacity: 0.65

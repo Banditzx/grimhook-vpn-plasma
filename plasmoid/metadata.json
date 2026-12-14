@@ -7,7 +7,7 @@
     "Description": "Plasma 6 VPN client with full or selective routing; Grimhook VPN: @grimhook_vpn_bot",
     "Category": "System Information",
     "Icon": "network-vpn",
-    "Version": "0.5.0",
+    "Version": "0.5.1",
     "License": "MIT",
     "Description[ru]": "VPN-клиент для Plasma 6: весь трафик или выбранные ресурсы. Grimhook VPN: @grimhook_vpn_bot",
     "Authors": [

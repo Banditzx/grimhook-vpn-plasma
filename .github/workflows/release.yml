@@ -1,0 +1,45 @@
+name: Build release
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    permissions:
+      contents: write
+    steps:
+      - name: Install build tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja qt6-base qt6-tools python dbus openssl curl polkit sing-box github-cli
+      - uses: actions/checkout@v4
+      - name: Check release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 -c 'import json,os; assert os.environ["RELEASE_TAG"] == "v" + json.load(open("plasmoid/metadata.json"))["KPlugin"]["Version"]'
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+      - name: Build and test as unprivileged user
+        run: |
+          runuser -u builder -- cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCACHYVPN_INSTALL_WIDGET=OFF
+          runuser -u builder -- cmake --build build --parallel 2
+          runuser -u builder -- ctest --test-dir build --output-on-failure
+          runuser -u builder -- python3 tests/check_project.py
+          runuser -u builder -- python3 scripts/build-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grimhook-vpn-release
+          path: dist/release/*
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/release/* --draft --verify-tag --title "Grimhook VPN $RELEASE_TAG" --notes "Install the .plasmoid through KDE's widget downloader or from a file, then use Install system backend. Backend auto-install supports CachyOS / Arch Linux x86_64. This release must be published before automatic downloads work."

@@ -27,7 +27,7 @@ fi
 
 sudo pacman -S --needed --noconfirm \
     base-devel cmake ninja pkgconf qt6-base qt6-declarative qt6-tools \
-    polkit sing-box kirigami python dbus openssl curl
+    polkit sing-box kirigami plasma5support kdialog python dbus openssl curl
 
 cmake -S "$REPO_DIR" -B "$REPO_DIR/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \

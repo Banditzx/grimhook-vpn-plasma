@@ -9,6 +9,7 @@ Item {
     property alias cfg_showServerList: servers.checked
     property alias cfg_showLatency: latency.checked
 
+    BackendInstaller { id: installer }
     QQC2.ScrollView {
         id: scroll
         anchors.fill: parent
@@ -42,6 +43,22 @@ Item {
                 Kirigami.FormData.label: "Разработчик:"
                 text: "Banditzx"
                 onClicked: Qt.openUrlExternally("https://github.com/Banditzx")
+            }
+            QQC2.Button {
+                text: installer.busy ? "Установка…" : "Обновить системную часть"
+                icon.name: "system-software-update"
+                enabled: !installer.busy
+                onClicked: installer.start(false)
+            }
+            QQC2.ToolButton {
+                text: "Установить системную часть из файла…"
+                enabled: !installer.busy
+                onClicked: installer.start(true)
+            }
+            QQC2.Label {
+                text: installer.message
+                visible: text.length > 0
+                wrapMode: Text.Wrap
             }
             QQC2.Label {
                 Kirigami.FormData.label: "Лицензия:"

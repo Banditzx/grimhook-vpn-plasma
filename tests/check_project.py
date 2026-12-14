@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 widget = json.loads((root / 'plasmoid/metadata.json').read_text())
 assert widget['X-Plasma-API-Minimum-Version'] == '6.2'
-assert widget['KPlugin']['Version'] == '0.5.0'
+assert widget['KPlugin']['Version'] == '0.5.1'
 assert widget['KPlugin']['Id'] == 'org.cachyvpn.widget'
 assert widget['KPackageStructure'] == 'Plasma/Applet'
 policy = ET.parse(root / 'packaging/org.cachyvpn.policy').getroot()

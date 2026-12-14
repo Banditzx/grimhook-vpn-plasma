@@ -1,6 +1,6 @@
 # Maintainer: Banditzx — https://github.com/Banditzx
 pkgname=grimhook-vpn-backend
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc='System backend for the Grimhook VPN KDE Plasma widget'
 arch=('x86_64')
@@ -12,7 +12,7 @@ optdepends=('xray: VLESS XHTTP / Reality support' 'kcmutils: KDE manual proxy se
 conflicts=('cachyvpn')
 options=('!debug')
 source=("grimhook-vpn-$pkgver-source.tar.gz")
-sha256sums=('ea21579cc2d3a27c0fc0756e3587d26bfa9c7170b07bfe07ebdba760e0c8f5b3')
+sha256sums=('d0c8d7f7d55a230160394a4dc24b5348e23932a26bb27bed70065bc681adc095')
 
 build() {
   cmake -S "$srcdir/grimhook-vpn-$pkgver" -B "$srcdir/build" -G Ninja \

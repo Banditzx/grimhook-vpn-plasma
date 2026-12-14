@@ -5,13 +5,34 @@ imports and native desktop settings.
 
 **Developer:** [Banditzx](https://github.com/Banditzx) · **License:** [MIT](LICENSE)
 
-Version **0.5.0**, preview release. Source: https://github.com/Banditzx/grimhook-vpn-plasma
+Version **0.5.1**, preview release. Source: https://github.com/Banditzx/grimhook-vpn-plasma
 
 ## Installation
 
+**No terminal needed on CachyOS / Arch x86_64:** install the release `.plasmoid`,
+open the widget and click **Установить системную часть**. Confirm the installation
+in KDE, then authorize with your administrator password. The installer downloads
+the exact GitHub Release package pinned by SHA-256 inside the widget, backs up
+existing files and profiles, and installs it using pacman. It restarts the
+Grimhook service; an active Grimhook connection will stop. It never connects a
+VPN automatically. NekoBox is not changed.
+
+Use **Установить из файла…** to select the matching backend `.pkg.tar.zst`
+without downloading it. The same checksum validation applies. GUI installation
+requires Python 3, `plasma5support`, `kdialog`, Polkit and pacman. Other systems
+use the source installation below. Closing the widget does not interrupt an
+installation already started. Errors and cancellation appear in the widget.
+
+To update: update the widget through KDE's downloader, then click
+**Обновить системную часть** in **Внешний вид**. The button installs the backend
+release pinned by that widget. It does not execute Git branches, silently
+upgrade packages, or follow arbitrary URLs. An AUR package is not published by
+this project yet; GitHub releases do not automatically become pacman updates.
+
+
 There are two components:
 
-1. **Widget:** `grimhook-vpn-0.5.0.plasmoid`. Pure QML, installable from KDE's
+1. **Widget:** `grimhook-vpn-0.5.1.plasmoid`. Pure QML, installable from KDE's
    widget downloader or locally. Requires **Plasma 6.2+** and its standard D-Bus
    QML module. It has no application-specific compiled QML plugin.
 2. **System backend:** the privileged controller plus an unprivileged user-session
@@ -24,13 +45,13 @@ On OpenDesktop/KDE Store the widget belongs to **Plasma 6 Extensions**.
 Locally, install without sudo:
 
 ```bash
-kpackagetool6 --type Plasma/Applet --install ./grimhook-vpn-0.5.0.plasmoid
+kpackagetool6 --type Plasma/Applet --install ./grimhook-vpn-0.5.1.plasmoid
 ```
 
 To update an existing user installation:
 
 ```bash
-kpackagetool6 --type Plasma/Applet --upgrade ./grimhook-vpn-0.5.0.plasmoid
+kpackagetool6 --type Plasma/Applet --upgrade ./grimhook-vpn-0.5.1.plasmoid
 ```
 
 Add **Grimhook VPN** from the panel's widget chooser.
@@ -40,7 +61,7 @@ Add **Grimhook VPN** from the panel's widget chooser.
 Download the backend package from the project's releases, then:
 
 ```bash
-sudo pacman -U ./grimhook-vpn-backend-0.5.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./grimhook-vpn-backend-0.5.1-1-x86_64.pkg.tar.zst
 sudo systemctl enable --now cachyvpn.service
 ```
 
@@ -122,11 +143,11 @@ the local engine stays running. The user's real network still requires validatio
 No compilation is needed for the frontend:
 
 ```bash
-python3 scripts/build-plasmoid.py
+python3 scripts/build-plasmoid.py --backend-package ./grimhook-vpn-backend-0.5.1-1-x86_64.pkg.tar.zst
 ```
 
-The resulting `dist/grimhook-vpn-0.5.0.plasmoid` contains only QML, metadata,
-configuration, icons and the MIT license. Upload this file to the widget store.
+The resulting `dist/grimhook-vpn-0.5.1.plasmoid` contains only QML, metadata,
+configuration, icons, the Python installer and the MIT license. Upload this file to the widget store.
 Publish backend binaries separately through the project's releases.
 
 ## Development checks
@@ -160,3 +181,20 @@ access is purchased separately: https://t.me/grimhook_vpn_bot
 - **[Grimhook VPN](https://t.me/grimhook_vpn_bot)**
 
 Made in Belarus.
+
+## Publishing releases
+
+Run `python3 scripts/build-release.py` as a regular Arch Linux user with build
+dependencies installed. It creates a clean source archive, a backend package,
+a `.plasmoid` with the package checksum embedded, a PKGBUILD and SHA256SUMS.
+The source archive excludes build output and the generated checksum manifest
+so that the backend and its checksum do not depend on each other.
+A development `.plasmoid` built without `--backend-package` still works with an
+existing backend, but cannot install a backend: it has no trusted checksum.
+
+The `Build release` workflow runs on a version tag matching metadata (e.g.
+`v0.5.1`), tests the code, builds the two components and creates a **draft**
+GitHub Release. Review the assets and publish it. The exact backend filename
+must remain unchanged. The installer only downloads from that public release;
+a draft/missing release produces a visible error and leaves the system alone.
+Upload only the `.plasmoid` to the Plasma 6 Extensions store entry.
