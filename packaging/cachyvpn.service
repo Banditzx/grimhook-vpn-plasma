@@ -1,0 +1,25 @@
+[Unit]
+Description=CachyVPN privileged sing-box / Xray controller
+After=network.target dbus.service
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/cachyvpn-daemon
+Restart=on-failure
+RestartSec=2
+StateDirectory=cachyvpn
+StateDirectoryMode=0700
+RuntimeDirectory=cachyvpn
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/cachyvpn /run/cachyvpn
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+KillMode=control-group
+TimeoutStopSec=7s
+
+[Install]
+WantedBy=multi-user.target

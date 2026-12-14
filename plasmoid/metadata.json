@@ -1,0 +1,21 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPlugin": {
+    "Id": "org.cachyvpn.widget",
+    "Name": "CachyVPN",
+    "Description": "Plasma 6 VPN client with SUB subscriptions; Grimhook VPN service: @grimhook_vpn_bot",
+    "Category": "System Information",
+    "Icon": "network-vpn",
+    "Version": "0.3.9",
+    "License": "MIT",
+    "Description[ru]": "VPN-клиент для Plasma 6 с SUB-подписками. Сервис Grimhook VPN: @grimhook_vpn_bot",
+    "Authors": [
+      {
+        "Name": "Banditzx",
+        "Website": "https://github.com/Banditzx"
+      }
+    ],
+    "Website": "https://github.com/Banditzx"
+  }
+}
